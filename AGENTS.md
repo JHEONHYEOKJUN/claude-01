@@ -89,3 +89,5 @@
 - 봇이 이겼다는 결과만 믿지 않는다. 가만히 있는 봇과 비교해서 실제로 피하는지 확인한다.
 - 커밋할 때 `git add -A`를 쓰지 않는다. 내가 바꾼 파일만 이름으로 지정해 add한다(사용자의 AGENTS.md 수정이 내 커밋에 섞였었다).
 - 도구 사용법을 짐작해서 문서에 적지 않는다. 설치된 버전의 `--help`로 확인한 뒤 적는다(codex exec 옵션을 짐작했었다).
+- 이 PC의 Codex는 Windows 샌드박스가 없어서(`codex doctor` → `sandbox backend disabled`) 옵션과 관계없이 read-only가 되고 명령도 모두 막힌다. 원인을 추측하기 전에 `codex doctor`부터 본다(신뢰 등록이 원인이라고 잘못 추측했었다).
+- PowerShell 5.1에서 한글 텍스트를 외부 프로그램에 파이프로 넘기면 깨진다. 한글 지시서는 파일 경로만 넘겨서 읽게 하거나, `$OutputEncoding = [Text.UTF8Encoding]::new($false)`를 먼저 설정한다.
