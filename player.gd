@@ -33,6 +33,10 @@ const FIRE_INTERVAL := 0.1
 @export var half_size := Vector2(22, 14)
 @export var muzzle_offset := -16.0
 @export var missile_interval := 0.6  ## 포드 하나가 유도탄을 쏘는 간격(초)
+@export var orbit_radius := 44.0  ## 포드가 도는 반지름(px)
+@export var orbit_period := 2.0  ## 포드가 한 바퀴 도는 시간(초)
+
+var orbit_angle := 0.0
 
 var hp := 3
 var shot_level := 0
@@ -92,6 +96,15 @@ func update_pods() -> void:
 		if on and not pods[i].visible:
 			pod_cd[i] = missile_interval * float(i) / 3.0
 		pods[i].visible = on
+	_place_pods()
+
+
+## 켜진 포드를 우주선 둘레 원 위에 같은 간격으로 놓는다(포드 수가 바뀌어도 간격이 다시 맞춰진다).
+func _place_pods() -> void:
+	var n := pod_count()
+	for i in n:
+		var a := orbit_angle + TAU * float(i) / float(n)
+		pods[i].position = Vector2(cos(a), sin(a)) * orbit_radius
 
 
 func fire_interval() -> float:
@@ -114,7 +127,10 @@ func _process(delta: float) -> void:
 			shots.append([position + Vector2(p[0], muzzle_offset), v])
 		shoot.emit(shots)
 
-	# 보조무기: 켜진 포드마다 missile_interval초에 한 발(발사 키를 누르고 있을 때만)
+	# 보조무기 포드는 우주선 주변을 돈다.
+	orbit_angle = fposmod(orbit_angle + TAU / orbit_period * delta, TAU)
+	_place_pods()
+	# 켜진 포드마다 missile_interval초에 한 발(발사 키를 누르고 있을 때만), 그 순간 포드 위치에서
 	var firing := Input.is_action_pressed("fire")
 	for i in pod_count():
 		pod_cd[i] -= delta

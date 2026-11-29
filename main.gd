@@ -101,6 +101,7 @@ var backdrop_speed := 1.0
 @onready var mute_label: Label = $HUD/MuteLabel
 @onready var audio: Node = $Audio
 @onready var bgm: AudioStreamPlayer = $Audio/BGM
+@onready var boss_bgm: AudioStreamPlayer = $Audio/BossBGM
 
 ## 0이 아니면 이 시드로 고정해서 같은 판이 재현된다(테스트·성능 측정용).
 @export var fixed_seed := 0
@@ -146,6 +147,7 @@ func _ready() -> void:
 	fx_rng.randomize()
 	spawn_timer.timeout.connect(_spawn_enemy)
 	bgm.finished.connect(_on_bgm_finished)
+	boss_bgm.finished.connect(_on_boss_bgm_finished)
 	stage = clampi(first_stage, 1, STAGES.size())
 	_reset()
 
@@ -205,6 +207,7 @@ func start_stage(n: int, keep_power: bool = true) -> void:
 	boss_bar.hide()
 	backdrop_target = 0.0
 	boss_backdrop.modulate.a = 0.0
+	_end_boss_bgm()  # 보스전 중에 스테이지를 바꾼 경우(테스트·확인용)
 	phase = Phase.INTRO
 	phase_timer = INTRO_TIME
 	_show_banner("STAGE %d" % stage)
@@ -302,6 +305,7 @@ func _set_backdrop(on: bool, secs: float) -> void:
 func _spawn_boss() -> Node:
 	phase = Phase.BOSS
 	banner.hide()
+	_play_boss_bgm()
 	if backdrop_target < 1.0:
 		_set_backdrop(true, 0.5)  # 경고를 건너뛰고 바로 부른 경우(테스트·확인용)
 	var b := BossScene.instantiate()
@@ -341,6 +345,7 @@ func _on_boss_died(b: Node, points: int) -> void:
 	spawn_explosion(center, BOSS_FX_FINAL_SCALE, BOSS_FX_COUNT * BOSS_FX_GAP)
 	camera.shake(SHAKE_BOSS[0], SHAKE_BOSS[1])
 	_set_backdrop(false, BACKDROP_OUT_TIME)
+	_end_boss_bgm()
 	play_sfx("StageClear")
 	# 남은 잡몹·총알을 지우고 체력을 채운다(탄 갈래는 그대로).
 	for c in [enemies, enemy_bullets]:
@@ -666,17 +671,40 @@ func play_sfx(sfx: String) -> void:
 
 func _play_bgm() -> void:
 	sound_log.append("BGM")
+	boss_bgm.stop()
 	bgm.play()
 
 
 func _stop_bgm() -> void:
 	sound_log.append("BGM_STOP")
 	bgm.stop()
+	boss_bgm.stop()
+
+
+## 보스가 나오면 보스 음악(공통 1곡)으로 바꾼다.
+func _play_boss_bgm() -> void:
+	sound_log.append("BOSS_BGM")
+	bgm.stop()
+	boss_bgm.play()
+
+
+## 보스를 잡으면(또는 다음 스테이지로 가면) 원래 음악으로 돌아온다.
+func _end_boss_bgm() -> void:
+	if not boss_bgm.playing:
+		return
+	sound_log.append("BOSS_BGM_END")
+	boss_bgm.stop()
+	bgm.play()
 
 
 func _on_bgm_finished() -> void:
-	if not game_over:
+	if not game_over and not boss_bgm.playing:
 		bgm.play()  # 반복
+
+
+func _on_boss_bgm_finished() -> void:
+	if not game_over and phase == Phase.BOSS:
+		boss_bgm.play()  # 반복
 
 
 func toggle_mute() -> void:

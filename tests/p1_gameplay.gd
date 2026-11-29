@@ -25,7 +25,68 @@ func _run() -> void:
 	await _test_fx()
 	await _test_subweapon()
 	await _test_boss_backdrop_and_flash()
+	await _test_orbit_and_boss_bgm()
 	finish()
+
+
+## 포드가 우주선 둘레를 돈다(같은 간격), 유도탄은 그 순간 포드 위치에서 나간다. 보스 음악 전환.
+func _test_orbit_and_boss_bgm() -> void:
+	var main := _fresh()
+	await wait_frames(1)
+	var p: Area2D = main.player
+	p.shot_level = 3
+	p.update_pods()
+	await wait_frames(1)
+	var ok_radius := true
+	for i in 3:
+		if absf(p.pods[i].position.length() - p.orbit_radius) > 0.5:
+			ok_radius = false
+	check(ok_radius, "[P1] 포드 3개가 반지름 %.0f px 원 위에 있음" % p.orbit_radius)
+	var a01: float = rad_to_deg(absf(wrapf(p.pods[0].position.angle() - p.pods[1].position.angle(), -PI, PI)))
+	check(absf(a01 - 120.0) < 1.0, "[P1] 포드 3개는 120° 간격 (%.0f°)" % a01)
+	var before: Vector2 = p.pods[0].position
+	await wait_frames(int(p.orbit_period * 60 / 4))
+	var turned: float = rad_to_deg(absf(wrapf(p.pods[0].position.angle() - before.angle(), -PI, PI)))
+	check(absf(turned - 90.0) < 5.0, "[P1] 포드가 돈다 (%.1f초에 %.0f°, 한 바퀴 %.0f초)" % [p.orbit_period / 4.0, turned, p.orbit_period])
+	p.shot_level = 2
+	p.update_pods()
+	await wait_frames(1)
+	check(absf(p.pods[0].position.length() - p.orbit_radius) < 0.5 and not p.pods[1].visible, "[P1] 포드 1개일 때도 원 위를 돈다")
+	# 유도탄은 쏘는 순간의 포드 위치에서 나간다
+	p.shot_level = 3
+	p.update_pods()
+	var from_pod := true
+	var checked := 0
+	var seen := {}
+	Input.action_press("fire")
+	for i in 40:
+		var pod_pos := []
+		for k in 3:
+			pod_pos.append(p.pods[k].global_position)
+		await process_frame
+		for b in main.player_bullets.get_children():
+			if b.get_script() == load("res://homing_missile.gd") and not seen.has(b.get_instance_id()):
+				seen[b.get_instance_id()] = true
+				checked += 1
+				var near := false
+				for q in pod_pos:
+					if b.position.distance_to(q + Vector2(0, -8)) < 20.0:
+						near = true
+				if not near:
+					from_pod = false
+	Input.action_release("fire")
+	check(checked > 0 and from_pod, "[P1] 유도탄은 도는 포드 위치에서 나감 (%d발 확인)" % checked)
+	# 보스 음악
+	check(main.boss_bgm.stream != null and main.boss_bgm.stream.resource_path.ends_with("boss_bgm.wav"), "[P1] 보스 음악 파일 연결")
+	var b2: Node = main.skip_to_boss()
+	check(main.sound_log.back() == "BOSS_BGM" or main.sound_log.has("BOSS_BGM"), "[P1] 보스가 나오면 보스 음악")
+	while b2.entering:
+		await process_frame
+	b2.take_hit(b2.hp)
+	await wait_frames(2)
+	var last_boss: int = main.sound_log.rfind("BOSS_BGM")
+	check(main.sound_log.rfind("BOSS_BGM_END") > last_boss, "[P1] 보스를 잡으면 원래 음악으로")
+	await _free(main)
 
 
 ## 보조무기: 단계별 주무기 갈래·포드 수, 유도탄 발사, 유도, 명중, 맞으면 포드 감소
@@ -745,7 +806,7 @@ func _test_sounds() -> void:
 	await wait_frames(1)
 	var log: Array[String] = main.sound_log
 	check(log.has("BGM"), "[P1] 시작하면 배경음악")
-	for n in ["Shoot", "EnemyHit", "Explosion", "PlayerHit", "GameOver", "Restart", "PowerUp", "Warning", "StageClear", "BGM"]:
+	for n in ["Shoot", "EnemyHit", "Explosion", "PlayerHit", "GameOver", "Restart", "PowerUp", "Warning", "StageClear", "BGM", "BossBGM"]:
 		var p: AudioStreamPlayer = main.audio.get_node_or_null(n)
 		check(p != null and p.stream != null, "[P1] 소리 노드·파일 연결: %s" % n)
 

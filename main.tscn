@@ -15,6 +15,7 @@
 [ext_resource type="AudioStream" path="res://audio/warning.wav" id="13_warn"]
 [ext_resource type="AudioStream" path="res://audio/stage_clear.wav" id="14_clear"]
 [ext_resource type="Script" path="res://shake_camera.gd" id="15_cam"]
+[ext_resource type="AudioStream" path="res://audio/boss_bgm.wav" id="16_bossbgm"]
 
 [sub_resource type="Curve2D" id="Curve2D_arc_left"]
 _data = {
@@ -431,6 +432,10 @@ volume_db = -10.0
 [node name="StageClear" type="AudioStreamPlayer" parent="Audio"]
 stream = ExtResource("14_clear")
 volume_db = -4.0
+
+[node name="BossBGM" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("16_bossbgm")
+volume_db = -9.0
 
 [node name="BGM" type="AudioStreamPlayer" parent="Audio" unique_id=929543168]
 stream = ExtResource("10_bgm")
