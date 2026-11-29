@@ -12,6 +12,10 @@ const BlockScene := preload("res://block.tscn")
 @onready var game_over_panel: Control = $HUD/GameOverPanel
 @onready var hint_label: Label = $HUD/GameOverPanel/Center/VBox/Hint
 
+## 0이 아니면 이 시드로 고정해서 같은 판이 재현된다(테스트·성능 측정용).
+@export var fixed_seed := 0
+
+var rng := RandomNumberGenerator.new()
 var elapsed := 0.0
 var score := 0.0
 var best := 0.0
@@ -19,7 +23,10 @@ var game_over := false
 
 
 func _ready() -> void:
-	randomize()
+	if fixed_seed != 0:
+		rng.seed = fixed_seed
+	else:
+		rng.randomize()
 	player.hit.connect(_on_player_hit)
 	spawn_timer.timeout.connect(_spawn_block)
 	_reset()
@@ -56,10 +63,10 @@ func _process(delta: float) -> void:
 
 func _spawn_block() -> void:
 	var view_w := get_viewport_rect().size.x
-	var size := Vector2(randf_range(30.0, 90.0), randf_range(20.0, 40.0))
+	var size := Vector2(rng.randf_range(30.0, 90.0), rng.randf_range(20.0, 40.0))
 	var block := BlockScene.instantiate()
-	block.setup(size, Color.from_hsv(randf(), 0.55, 1.0), randf_range(220.0, 360.0) + elapsed * 6.0)
-	block.position = Vector2(randf_range(size.x / 2.0, view_w - size.x / 2.0), -size.y)
+	block.setup(size, Color.from_hsv(rng.randf(), 0.55, 1.0), rng.randf_range(220.0, 360.0) + elapsed * 6.0)
+	block.position = Vector2(rng.randf_range(size.x / 2.0, view_w - size.x / 2.0), -size.y)
 	blocks.add_child(block)
 
 

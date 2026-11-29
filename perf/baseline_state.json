@@ -1,0 +1,9 @@
+{
+  "checkpoints": 30,
+  "created": "2026-11-29T15:03:50",
+  "first_checkpoint": "score=10.00|over=false|player=576.0|1071.0,179.4,503.0|135.4,131.8,593.1|531.1,62.1,570.0|791.1,-15.3,500.1",
+  "frames": 1800,
+  "hash": "03a01ef2f41147a2e644734d531c1f6730e91aab496c150a8cfa122a2e5b6c75",
+  "seed": 777,
+  "start_elapsed": 40.0
+}
