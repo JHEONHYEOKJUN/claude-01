@@ -7,7 +7,7 @@ func _run() -> void:
 	var main := make_main(1234)
 	check(main.is_inside_tree(), "[P0] 메인 씬 로드")
 	check(main.player != null and main.enemies != null and main.enemy_bullets != null and main.player_bullets != null, "[P0] 필수 노드 존재")
-	for action in ["move_left", "move_right", "move_up", "move_down", "fire"]:
+	for action in ["move_left", "move_right", "move_up", "move_down", "fire", "mute"]:
 		check(InputMap.has_action(action), "[P0] 입력 동작 등록: %s" % action)
 	await wait_frames(300)
 	check(is_instance_valid(main), "[P0] 300프레임 동안 살아 있음")

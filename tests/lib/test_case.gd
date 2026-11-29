@@ -41,6 +41,14 @@ func check(cond: bool, msg: String) -> void:
 func finish() -> void:
 	InputSetup.release_all()
 	print("RESULT passes=%d fails=%d" % [passes, fails])
+	# 씬(재생 중인 소리 포함)을 먼저 정리한 뒤 끝내야 종료 시 자원 누수 경고가 나지 않는다.
+	# 헤드리스(더미 오디오)에서는 노드를 지워도 재생 중인 소리가 남으므로 먼저 멈춘다.
+	for p in root.find_children("*", "AudioStreamPlayer", true, false):
+		p.stop()
+	for c in root.get_children():
+		c.queue_free()
+	await process_frame
+	await process_frame
 	quit(1 if fails > 0 else 0)
 
 

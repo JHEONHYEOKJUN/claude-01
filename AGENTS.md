@@ -48,7 +48,8 @@
   - `player.gd`: 상하좌우 이동, 발사, 체력 3칸과 무적 시간.
   - `enemy.gd` + `enemy_a/b/c.tscn`: 적 3종(직선형, 조준형, 포대형). 종류별 수치는 각 씬의 인스펙터에 있다.
   - `player_bullet.*`, `enemy_bullet.*`: 총알.
-  - `input_setup.gd`: 입력 동작(move_left/right/up/down, fire) 등록. 게임과 봇이 같이 쓴다.
+  - `input_setup.gd`: 입력 동작(move_left/right/up/down, fire, mute) 등록. 게임과 봇이 같이 쓴다.
+  - `audio/*.wav` + `main.tscn`의 `Audio` 노드: 효과음 6종과 배경음악. 볼륨은 각 AudioStreamPlayer의 `volume_db`로 조절한다. 재생 기록은 `main.sound_log`에 남는다(테스트용).
   - 충돌 레이어: 1 플레이어, 2 적, 3 내 총알, 4 적 총알.
 - 전투 코드 = `main.*`, `player.*`, `enemy*`, `player_bullet.*`, `enemy_bullet.*`, `input_setup.gd`.
 
@@ -97,3 +98,5 @@
 - PowerShell 5.1에서 한글 텍스트를 외부 프로그램에 파이프로 넘기면 깨진다. 한글 지시서는 파일 경로만 넘겨서 읽게 하거나, `$OutputEncoding = [Text.UTF8Encoding]::new($false)`를 먼저 설정한다.
 - `--headless`의 화면은 1152x**1152**다(실제 창은 1152x648). 테스트는 첫 프레임 **뒤에** `root.size = Vector2i(1152, 648)`로 맞춘다(첫 프레임 전에 정하면 덮어써진다). 블록 게임 시절 테스트·봇은 더 긴 화면에서 돌았었다.
 - Codex 픽셀 도안은 "절반 도안 + 좌우 대칭" 방식에서 계속 절반 안에 그림 전체를 그린다(우주선 2회, 적 A 1회). 보고서의 "통과"와 본문 내용이 서로 다를 때도 있다.
+- 헤드리스(더미 오디오)에서는 재생했던 소리가 종료 시 `resources still in use at exit`로 남는다(창 모드에서는 안 남음). `run.ps1`은 `--verbose`로 다시 돌려 남은 자원이 전부 `res://audio/`일 때만 경고로 낮춘다. 소리가 실제로 나오는지는 창 모드에서 `AudioServer.get_bus_peak_volume_left_db`로 잰다.
+- 실험하려고 넣은 설정(테스트 시작 시 음소거)이 다른 테스트를 깨뜨렸다. 실험이 실패하면 넣은 설정을 바로 되돌린다.

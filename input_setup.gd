@@ -8,6 +8,7 @@ const BINDINGS := {
 	"move_up": [KEY_UP, KEY_W],
 	"move_down": [KEY_DOWN, KEY_S],
 	"fire": [KEY_SPACE, KEY_Z],
+	"mute": [KEY_M],
 }
 
 

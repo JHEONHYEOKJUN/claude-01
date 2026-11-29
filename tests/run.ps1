@@ -94,6 +94,18 @@ foreach ($stageName in $selected) {
     $out = & $godot --headless --path $root --fixed-fps 60 --script $script 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $errors = @($out | Where-Object { $_ -match 'SCRIPT ERROR|Parse Error|^ERROR:' })
+    # 헤드리스(더미 오디오)에서는 재생했던 소리가 종료 시 "still in use"로 남는다(창 모드에서는 안 남음).
+    # 이 줄이 나오면 --verbose로 다시 돌려, 남은 자원이 전부 res://audio/ 일 때만 경고로 낮춘다.
+    $exitLeak = @($errors | Where-Object { $_ -match 'resources still in use at exit' })
+    if ($exitLeak.Count -gt 0 -and $exitLeak.Count -eq $errors.Count) {
+      $verbose = & $godot --headless --verbose --path $root --fixed-fps 60 --script $script 2>&1 | ForEach-Object { "$_" }
+      $leaked = @($verbose | Where-Object { $_ -match '^Resource still in use: ' })
+      $nonAudio = @($leaked | Where-Object { $_ -notmatch '^Resource still in use: res://audio/' })
+      if ($leaked.Count -gt 0 -and $nonAudio.Count -eq 0) {
+        Write-Host "  WARN 헤드리스 오디오 종료 경고 무시: $($leaked.Count)개, 모두 res://audio/" -ForegroundColor Yellow
+        $errors = @()
+      }
+    }
     $out | Where-Object { $_ -match '^(PASS|FAIL|BOT|WARN|RESULT)' } | ForEach-Object {
       $color = 'Gray'
       if ($_ -like 'FAIL*') { $color = 'Red' } elseif ($_ -like 'WARN*') { $color = 'Yellow' } elseif ($_ -like 'PASS*') { $color = 'Green' }

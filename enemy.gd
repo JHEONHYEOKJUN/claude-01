@@ -5,6 +5,7 @@ extends Area2D
 ##   TURRET:   위쪽까지 내려와 멈춘 뒤 좌우로 움직이며 3발 부채꼴로 쏘고, stay_time 뒤 위로 떠난다
 
 signal shoot(pos: Vector2, velocity: Vector2)
+signal damaged(enemy: Node)  # 맞았지만 아직 살아 있음
 signal died(enemy: Node, points: int)
 
 enum Pattern { STRAIGHT, AIMED, TURRET }
@@ -127,3 +128,5 @@ func take_hit() -> void:
 		dead = true
 		died.emit(self, points)
 		queue_free()
+	else:
+		damaged.emit(self)

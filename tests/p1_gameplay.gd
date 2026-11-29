@@ -10,6 +10,7 @@ func _run() -> void:
 	await _test_unlock_order()
 	await _test_cleanup()
 	await _test_determinism()
+	await _test_sounds()
 	finish()
 
 
@@ -160,3 +161,56 @@ func _test_determinism() -> void:
 		await wait_frames(1)
 	check(sigs[0] == sigs[1], "[P1] 같은 시드면 같은 판")
 	check(sigs[0] != sigs[2], "[P1] 다른 시드면 다른 판")
+
+
+## 소리가 들리는지는 확인할 수 없다. 언제 어떤 소리를 재생했는지만 확인한다.
+func _test_sounds() -> void:
+	var main := make_main(1234)
+	main.spawn_timer.stop()
+	await wait_frames(1)
+	var log: Array[String] = main.sound_log
+	check(log.has("BGM"), "[P1] 시작하면 배경음악")
+	for n in ["Shoot", "EnemyHit", "Explosion", "PlayerHit", "GameOver", "Restart", "BGM"]:
+		var p: AudioStreamPlayer = main.audio.get_node_or_null(n)
+		check(p != null and p.stream != null, "[P1] 소리 노드·파일 연결: %s" % n)
+
+	Input.action_press("fire")
+	await wait_frames(2)
+	Input.action_release("fire")
+	check(log.has("Shoot"), "[P1] 발사음")
+
+	var e: Node = main._spawn_enemy("B")
+	e.fire_cd = 999.0
+	e.take_hit()
+	check(log.has("EnemyHit") and not log.has("Explosion"), "[P1] 적이 맞으면 피격음(아직 안 죽음)")
+	e.take_hit()
+	check(log.has("Explosion"), "[P1] 적이 죽으면 폭발음")
+
+	var p: Area2D = main.player
+	spawn_enemy_bullet(main, p.position - Vector2(0, 40), Vector2(0, 400))
+	await wait_frames(20)
+	check(log.has("PlayerHit"), "[P1] 내가 맞으면 피격음")
+	for i in 2:
+		await wait_frames(int(p.invuln_time * 60) + 5)
+		spawn_enemy_bullet(main, p.position - Vector2(0, 40), Vector2(0, 400))
+		await wait_frames(20)
+	check(main.game_over, "[P1] (준비) 게임 오버 도달")
+	check(log.count("PlayerHit") == 2, "[P1] 마지막 피격은 피격음 대신 게임오버음 (PlayerHit %d번)" % log.count("PlayerHit"))
+	check(log.has("GameOver") and log.has("BGM_STOP"), "[P1] 게임 오버 시 게임오버음 + 배경음악 정지")
+	check(log.find("Restart") == -1, "[P1] 첫 시작에는 재시작음 없음")
+	main._reset()
+	check(log.has("Restart") and log.count("BGM") == 2, "[P1] 재시작하면 재시작음 + 배경음악 다시")
+
+	var before := AudioServer.is_bus_mute(0)
+	Input.action_press("mute")
+	await wait_frames(1)
+	Input.action_release("mute")
+	await wait_frames(1)
+	check(AudioServer.is_bus_mute(0) != before and main.mute_label.visible, "[P1] M키로 음소거 + 표시")
+	Input.action_press("mute")
+	await wait_frames(1)
+	Input.action_release("mute")
+	await wait_frames(1)
+	check(AudioServer.is_bus_mute(0) == before and not main.mute_label.visible, "[P1] M키 다시 누르면 소리 켜짐")
+	main.queue_free()
+	await wait_frames(1)
