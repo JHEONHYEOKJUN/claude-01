@@ -11,7 +11,7 @@ description: 그림이 필요한 작업(스프라이트, 배경, UI 그림, 아�
 
 - Codex CLI가 있는지 확인한다: `Get-Command codex`.
   - 없으면 여기서 멈추고 사용자에게 알린다. 대신 그리지 않는다.
-  - 설치 예: `npm install -g @openai/codex`. 설치와 로그인은 사용자가 한다.
+  - 설치: `npm install -g @openai/codex`(2026-11-29 설치함). 로그인(`codex login`)은 사용자가 직접 한다.
 - 작업 폴더를 만든다: `work/YYYY-MM-DD-작업이름/`. AGENTS.md 1절 참고.
 - `git status`로 사용자가 직접 고친 파일이 있는지 확인하고, 그 파일은 "하면 안 되는 일"에 넣는다.
 
@@ -60,10 +60,15 @@ description: 그림이 필요한 작업(스프라이트, 배경, UI 그림, 아�
 ## 2. 넘기기
 
 ```powershell
-codex exec --sandbox workspace-write (Get-Content -Raw work\<작업>\codex-brief.md)
+Get-Content -Raw work\<작업>\codex-brief.md | codex exec -C . --sandbox workspace-write -o work\<작업>\codex-last-message.md -
 ```
 
-옵션 이름은 Codex 버전마다 다를 수 있다. 처음 쓸 때 `codex exec --help`로 확인하고, 맞는 형태를 이 파일에 고쳐 적는다.
+- `-`: 지시서를 stdin으로 읽는다.
+- `-C .`: 프로젝트 폴더를 작업 루트로 쓴다.
+- `--sandbox workspace-write`: 프로젝트 폴더 안에서만 쓸 수 있다. `danger-full-access`나 `--dangerously-bypass-*` 옵션은 쓰지 않는다.
+- `-o`: Codex의 마지막 답을 파일로 저장한다. 보고서 본문은 지시서대로 `codex-report.md`에 저장된다.
+- 확인한 버전은 codex-cli 0.172.0(2026-11-29)이다. 버전이 바뀌어 옵션이 안 맞으면 `codex exec --help`로 다시 확인하고 이 파일을 고친다.
+- 로그인이 안 돼 있으면(`codex login status` → `Not logged in`) 사용자에게 `codex login`을 부탁한다. 로그인은 사용자가 직접 한다.
 
 ## 3. 결과 검증: Codex 보고를 믿지 말고 직접 확인
 
