@@ -65,6 +65,71 @@ func _run() -> void:
 	check(main.player.hp == 3, "[P0] 재시작하면 체력 3")
 	check(main.enemies.get_child_count() == 0 and main.enemy_bullets.get_child_count() == 0, "[P0] 재시작하면 적·총알 비움")
 	check(main.best > 0.0, "[P0] 재시작해도 최고 점수 유지 (%d)" % int(main.best))
-	await wait_frames(90)
+	check(main.banner.visible and main.banner.text == "STAGE 1", "[P0] 재시작하면 STAGE 1 글자")
+	await wait_frames(int(main.INTRO_TIME * 60) + 90)
 	check(main.enemies.get_child_count() > 0, "[P0] 재시작 후 적 다시 생성")
+	await _stage_flow()
 	finish()
+
+
+## 스테이지 흐름: 60초 → 경고 → 보스 → 클리어(체력 회복, 탄 갈래 유지) → 다음 스테이지,
+## 게임 오버 시 같은 스테이지부터(점수 0, 탄 갈래 0), 마지막 보스 → 엔딩 → 1스테이지부터.
+func _stage_flow() -> void:
+	var main := make_main(4321, true)
+	main.stage_time = main.STAGE_LENGTH - 0.05
+	await wait_frames(3)
+	check(main.phase == main.Phase.WARNING and main.banner.text == "WARNING", "[P0] 60초가 지나면 경고")
+	check(main.spawn_timer.is_stopped(), "[P0] 경고 중에는 잡몹 생성 멈춤")
+	check(main.sound_log.has("Warning"), "[P0] 경고음")
+	await wait_frames(int(main.WARNING_TIME * 60) + 5)
+	check(main.phase == main.Phase.BOSS and is_instance_valid(main.boss), "[P0] 경고 뒤 보스 등장")
+	check(main.boss_bar.visible, "[P0] 보스 체력 막대 표시")
+	var b: Node = main.boss
+	var frames := 0
+	while b.entering and frames < 300:
+		await process_frame
+		frames += 1
+	main.player.shot_level = 2
+	main.player.hp = 1
+	main.player.god_mode = false
+	var score0: float = main.score
+	b.take_hit(b.max_hp)
+	await wait_frames(2)
+	check(main.phase == main.Phase.CLEAR and main.banner.text == "STAGE CLEAR", "[P0] 보스 처치 → STAGE CLEAR")
+	check(main.score - score0 >= 2000.0, "[P0] 보스 처치 점수 (+%.0f)" % (main.score - score0))
+	check(main.player.hp == 3, "[P0] 클리어하면 체력 가득")
+	await wait_frames(int(main.CLEAR_TIME * 60) + 5)
+	check(main.stage == 2 and main.phase == main.Phase.INTRO and main.banner.text == "STAGE 2", "[P0] 다음 스테이지(2) 시작")
+	check(main.player.shot_level == 2, "[P0] 다음 스테이지에서 탄 갈래 유지")
+
+	# 2스테이지에서 게임 오버 → 2스테이지 처음부터
+	main.skip_intro()
+	main.player.god_mode = false
+	main.player.hp = 1
+	main.player.invuln = 0.0
+	spawn_enemy_bullet(main, main.player.position - Vector2(0, 40), Vector2(0, 400))
+	await wait_frames(20)
+	check(main.game_over, "[P0] (준비) 2스테이지 게임 오버")
+	main._reset()
+	await wait_frames(1)
+	check(main.stage == 2 and main.banner.text == "STAGE 2", "[P0] 게임 오버 후 같은 스테이지부터")
+	check(main.score < 1.0 and main.player.shot_level == 0 and main.player.hp == 3, "[P0] 다시 시작: 점수 0, 탄 갈래 0, 체력 3")
+
+	# 마지막 보스 → 엔딩 → 1스테이지부터
+	main.start_stage(main.STAGES.size())
+	main.player.god_mode = true
+	var last: Node = main.skip_to_boss()
+	frames = 0
+	while last.entering and frames < 300:
+		await process_frame
+		frames += 1
+	last.take_hit(last.max_hp)
+	await wait_frames(2)
+	check(main.banner.text == "ALL CLEAR", "[P0] 마지막 보스 처치 → ALL CLEAR")
+	await wait_frames(int(main.CLEAR_TIME * 60) + 5)
+	check(main.game_over and main.all_clear and main.title_label.text == "ALL CLEAR" and main.game_over_panel.visible, "[P0] 엔딩 화면")
+	main._reset()
+	await wait_frames(1)
+	check(main.stage == 1 and not main.all_clear, "[P0] 엔딩 뒤 다시 하면 1스테이지부터")
+	main.queue_free()
+	await wait_frames(1)

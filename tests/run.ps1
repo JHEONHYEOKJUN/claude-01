@@ -36,7 +36,7 @@ $Suites = [ordered]@{
 }
 $CombatFiles = @('main.gd', 'main.tscn', 'player.gd', 'enemy.gd', 'enemy_a.tscn', 'enemy_b.tscn', 'enemy_c.tscn',
   'player_bullet.gd', 'player_bullet.tscn', 'enemy_bullet.gd', 'enemy_bullet.tscn', 'input_setup.gd',
-  'powerup.gd', 'powerup.tscn')
+  'powerup.gd', 'powerup.tscn', 'boss.gd', 'boss.tscn')
 
 $run = @{ P0 = $false; P1 = $false; BOT = $false }
 

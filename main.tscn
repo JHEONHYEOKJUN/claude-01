@@ -12,6 +12,8 @@
 [ext_resource type="AudioStream" uid="uid://croj1ejgy2m4s" path="res://audio/bgm.wav" id="10_bgm"]
 [ext_resource type="AudioStream" uid="uid://1aj6smsegpaf" path="res://audio/powerup.wav" id="11_powerup"]
 [ext_resource type="Script" path="res://deep_space.gd" id="12_deep"]
+[ext_resource type="AudioStream" path="res://audio/warning.wav" id="13_warn"]
+[ext_resource type="AudioStream" path="res://audio/stage_clear.wav" id="14_clear"]
 
 [sub_resource type="Curve2D" id="Curve2D_arc_left"]
 _data = {
@@ -109,6 +111,8 @@ curve = SubResource("Curve2D_s_dive")
 [node name="PowerUps" type="Node2D" parent="." unique_id=2048631179]
 
 [node name="Enemies" type="Node2D" parent="." unique_id=1108257757]
+
+[node name="Bosses" type="Node2D" parent="."]
 
 [node name="EnemyBullets" type="Node2D" parent="." unique_id=358649689]
 
@@ -247,6 +251,52 @@ layout_mode = 2
 size_flags_vertical = 4
 color = Color(1, 1, 1, 0.15)
 
+[node name="Banner" type="Label" parent="HUD"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -60.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.7, 1)
+theme_override_colors/font_outline_color = Color(0.1, 0.05, 0.15, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 64
+text = "STAGE 1"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BossBar" type="Control" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 50.0
+offset_right = 220.0
+offset_bottom = 62.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="Back" type="ColorRect" parent="HUD/BossBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 0.15)
+
+[node name="Fill" type="ColorRect" parent="HUD/BossBar"]
+layout_mode = 0
+offset_right = 440.0
+offset_bottom = 12.0
+mouse_filter = 2
+color = Color(1, 0.35, 0.6, 1)
+
 [node name="MuteLabel" type="Label" parent="HUD" unique_id=176490938]
 visible = false
 anchors_preset = 1
@@ -340,6 +390,14 @@ volume_db = -4.0
 stream = ExtResource("11_powerup")
 volume_db = -6.0
 max_polyphony = 2
+
+[node name="Warning" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("13_warn")
+volume_db = -6.0
+
+[node name="StageClear" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("14_clear")
+volume_db = -4.0
 
 [node name="BGM" type="AudioStreamPlayer" parent="Audio" unique_id=929543168]
 stream = ExtResource("10_bgm")

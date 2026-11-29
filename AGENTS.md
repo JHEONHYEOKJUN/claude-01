@@ -44,9 +44,10 @@
 - 엔진: Godot 4.7.2. 실행 파일은 `$env:GODOT_PATH`를 쓰고, 없으면 `C:\Users\winte\OneDrive\Desktop\Godot_v4.7.2-stable_win64.exe`.
 - 화면 요소는 **씬의 노드로 구성**한다. 코드로 그리는 `_draw()`는 쓰지 않는다.
 - 주요 파일:
-  - `main.tscn` / `main.gd`: 진행(적 생성, 점수, 체력 표시, 게임 오버). `fixed_seed`를 0이 아닌 값으로 주면 결과가 재현된다.
+  - `main.tscn` / `main.gd`: 진행. 5스테이지, 스테이지마다 시작 글자(2초) → 잡몹 60초 → `WARNING`(2초) → 보스 → `STAGE CLEAR`(2.5초, 체력 가득, 탄 갈래 유지) → 다음 스테이지, 5스테이지 뒤 `ALL CLEAR`. 게임 오버 시 죽은 스테이지 처음부터(점수 0, 탄 갈래 0). 스테이지별 적 종류·움직임·생성 간격·편대·속도 배수는 `STAGES` 표에 있다. `fixed_seed`를 0이 아닌 값으로 주면 결과가 재현된다. 확인·테스트용: `first_stage`, `start_stage(n)`, `skip_intro()`, `skip_to_boss()`.
+  - `boss.gd` + `boss.tscn`: 보스 5종. 체력·단계 기준은 `BOSSES`, 단계별 패턴(aimed·fan·ring·spiral)은 `PATTERNS` 표에 있다. 그림은 `art/sprites/bosses/boss_<번호>.png`(Codex).
   - `player.gd`: 상하좌우 이동, 발사, 체력 3칸과 무적 시간.
-  - `enemy.gd` + `enemy_a/b/c.tscn`: 적 3종(직선형, 조준형, 포대형). 쏘는 방식(pattern)과 움직임(move: 직선, S자, 옆 등장, 돌진, 편대 곡선)이 따로 있다. 종류별 수치는 각 씬의 인스펙터에, 어떤 움직임이 언제부터 나오는지는 `main.gd`의 `MOVES`에 있다.
+  - `enemy.gd` + `enemy_a/b/c.tscn`: 적 3종(직선형, 조준형, 포대형). 쏘는 방식(pattern)과 움직임(move: 직선, S자, 옆 등장, 돌진, 편대 곡선)이 따로 있다. 종류별 수치는 각 씬의 인스펙터에 있다.
   - 편대 경로: `main.tscn`의 `FormationPaths` 아래 Path2D 곡선(에디터에서 점을 끌어 바꿀 수 있다).
   - `powerup.*`: 파워업 W(탄 갈래)·H(회복)·S(보호막). 연사는 초당 10발 고정(`player.gd`의 `FIRE_INTERVAL`). 아이템 비율은 `main.gd`의 `DROP_WEIGHT`, 탄 갈래 단계는 `player.gd`의 `SHOT_PATTERNS`. 그림은 `art/sprites/items/`.
   - 금색 적: 나올 때 `main.gd`의 `CARRIER_CHANCE` 확률로 정해지고, 금색 적만 아이템을 떨군다. 그림은 `art/sprites/enemies/<이름>_gold.png`(`tools/make_gold.gd`로 원본에서 색만 바꿔 만든다).
@@ -55,9 +56,9 @@
   - 그림 검사: `tools/sprite_check.gd`(크기·대칭·한 덩어리·잡티), `tools/art_metrics.gd`.
   - `player_bullet.*`, `enemy_bullet.*`: 총알.
   - `input_setup.gd`: 입력 동작(move_left/right/up/down, fire, mute) 등록. 게임과 봇이 같이 쓴다.
-  - `audio/*.wav` + `main.tscn`의 `Audio` 노드: 효과음 6종과 배경음악. 볼륨은 각 AudioStreamPlayer의 `volume_db`로 조절한다. 재생 기록은 `main.sound_log`에 남는다(테스트용).
+  - `audio/*.wav` + `main.tscn`의 `Audio` 노드: 효과음 9종(발사, 적 피격, 폭발, 내 피격, 게임 오버, 재시작, 아이템, 경고, 스테이지 클리어)과 배경음악. 볼륨은 각 AudioStreamPlayer의 `volume_db`로 조절한다. 재생 기록은 `main.sound_log`에 남는다(테스트용).
   - 충돌 레이어: 1 플레이어, 2 적, 3 내 총알, 4 적 총알, 5 파워업.
-- 전투 코드 = `main.*`, `player.*`, `enemy*`, `player_bullet.*`, `enemy_bullet.*`, `powerup.*`, `input_setup.gd`.
+- 전투 코드 = `main.*`, `player.*`, `enemy*`, `boss.*`, `player_bullet.*`, `enemy_bullet.*`, `powerup.*`, `input_setup.gd`.
 
 ## 3. 검사
 
@@ -67,9 +68,11 @@
 | `.\tests\run.ps1 -Stage P0` / `P1` / `all` | 단계를 직접 고른다 |
 | `.\perf\run_bench.ps1` | 성능 측정 + 회귀 비교 + `perf/PERF_LOG.md` 기록 |
 
-- **P0**: 깨지면 게임이 안 되는 것(실행, 충돌 → 게임 오버, 재시작).
-- **P1**: 게임 전반(HUD, 난이도 상승, 화면 밖 정리, 이동 범위, 재현성).
-- **봇**: 보스(전투 구간)마다 플레이어 조작(`move_*`, `fire`)만 쓰는 봇이 화면 없이 싸운다. 깼는지, 걸린 시간, 잃은 체력, 처치 수를 `tests/results/bot_log.csv`에 남긴다(블록 게임 시절 기록은 `bot_log_dodge.csv`). 전투 코드가 바뀌면 자동으로 같이 돈다. 보스를 추가하면 `tests/bots/boss_bot.gd`의 `ENCOUNTERS`에 등록한다.
+- **P0**: 깨지면 게임이 안 되는 것(실행, 충돌 → 게임 오버, 재시작, 스테이지 진행 → 보스 → 클리어 → 다음 스테이지 → 엔딩).
+- **P1**: 게임 전반(HUD, 스테이지별 적, 보스 5종 패턴·단계, 파워업, 화면 밖 정리, 이동 범위, 재현성, 소리).
+- 테스트의 `make_main()`은 스테이지 시작 글자(2초)를 건너뛰고 잡몹 구간에서 시작한다.
+- **봇**: 보스(스테이지)마다 플레이어 조작(`move_*`, `fire`)만 쓰는 봇이 스테이지 시작부터 보스를 잡을 때까지 화면 없이 싸운다. 깼는지, 전체·보스전 시간, 잃은 체력, 처치 수를 `tests/results/bot_log.csv`에 남긴다(옛 형식 기록은 `bot_log_until_*.csv`, 블록 게임 시절은 `bot_log_dodge.csv`). 전투 코드가 바뀌면 자동으로 같이 돈다. 보스를 추가하면 `tests/bots/boss_bot.gd`의 `ENCOUNTERS`에 등록한다.
+- 성능 측정 장면은 보스 5 3단계 탄막(적 총알 최다)이다(`perf/scenario.gd`).
 - 성능을 고친 뒤에는 `perf/regression.gd`로 바꾸기 전과 결과가 같은지 확인한다. 기준을 일부러 바꿀 때만 `-UpdateBaseline`을 쓴다.
 
 ## 4. 역할 나누기
@@ -84,32 +87,44 @@
 - 해당 단계 검사가 통과한 뒤에만 커밋한다. 실패를 숨기고 커밋하지 않는다.
 - 푸시는 사용자가 요청할 때만 한다. 원격은 `origin` = `JHEONHYEOKJUN/claude-01`(공개 저장소).
 
-## 6. 배운 점 (한 줄씩, 쌓이면 합치기)
+## 6. 배운 점 (주제별, 쌓이면 합치기)
 
-- `Downloads\Godot_v4.7.2-stable_win64.exe`는 콘솔 래퍼만 든 폴더다. 실행 파일은 바탕화면 쪽을 쓴다.
-- PowerShell 5.1은 BOM 없는 UTF-8 `.ps1`의 한글을 깨뜨린다. 한글이 든 `.ps1`은 UTF-8 BOM으로 저장한다.
-- PowerShell에서 `claude mcp add ... -- 명령`을 쓰면 `--`가 사라진다. `.mcp.json`을 직접 쓴다.
-- 내 셸은 로그인 창을 못 띄운다. 처음 `git push`처럼 인증이 필요한 명령은 터미널 탭(run_in_terminal)에서 실행한다.
-- 저장소 이름은 추측하지 말고, 푸시 전에 실제로 있는지 확인한다(`sky-dodge` 추측이 틀렸었다).
-- `_draw()`로만 그리면 에디터에 아무것도 안 보인다. 화면 요소는 노드로 만든다.
-- SceneTree 스크립트에서 `_initialize` 때 붙인 노드는 아직 `_ready` 전이다. 한 프레임 기다린 뒤 쓴다.
-- GDScript에서 타입 없는 값(`Node`의 속성 등)은 `:=`로 타입 추론이 안 된다. `var x: float = ...`처럼 타입을 적는다.
-- `res://` 안의 `.csv`는 Godot이 번역 파일로 가져온다. 기록 폴더에는 `.gdignore`를 둔다.
+> 2026-11-29 30줄에 닿아 주제별로 합쳤다. 원래 줄들은 git 기록(`c693488` 이전)에 남아 있다.
+
+**작업 방식**
+- 추측하지 말고 확인한다: 저장소 이름은 푸시 전에 실제로 있는지(`sky-dodge` 추측이 틀렸음), 도구 옵션은 설치된 버전의 `--help`로(codex exec 옵션을 짐작했음), Codex가 read-only면 `codex doctor`의 `sandbox backend`부터(신뢰 등록이 원인이라고 잘못 짐작했음).
+- 같은 문제를 고칠 때는 비슷한 다른 곳도 같이 고친다(오디오 경고를 run.ps1만 고치고 run_bench.ps1을 빼먹어 "회귀 실패"로 잘못 기록됨).
+- 실험으로 넣은 설정은 실패하면 바로 되돌린다(테스트 시작 시 음소거가 다른 테스트를 깨뜨림).
+- 커밋은 `git add -A` 말고 바꾼 파일만 이름으로 add한다(사용자의 AGENTS.md 수정이 섞였음).
+- 기록 파일을 고칠 때 파일 전체를 한꺼번에 바꾸지 않는다(`perl … /g`로 멀쩡한 옛 항목까지 망가뜨림). 커밋 상태로 되돌린 뒤 새 항목만 다시 쓴다.
+- 한 테스트 파일에서 스크립트 오류가 나면 뒤쪽의 상관없는 검사까지 실패할 수 있다(보호막 검사). 첫 오류부터 고치고 다시 돌린다.
+
+**검증**
+- 봇 결과만 믿지 않는다. 가만히 있는 봇과 비교해서 실제로 피하는지 본다.
+- 충돌 콜백(area_entered) 안에서 Area2D를 `add_child`하면 "flushing queries" 오류가 난다. `add_child.call_deferred`를 쓴다. `take_hit()` 직접 호출로는 안 보이고 실제 총알로 잡는 경로에서만 드러났다. 실제 입력·충돌 경로로도 테스트한다.
+- 판정하려고 같은 실행을 한 번 더 돌리지 않는다(결과가 흔들리고 봇 기록이 두 번 쌓임). 필요한 정보(`--verbose`)는 첫 실행에서 같이 받는다.
+- 성능 "가장 무거운 장면"은 짐작하지 말고 잰다. 잡몹 구간(적 총알 9개)보다 보스 5 탄막(113~153개)이 훨씬 무거웠다.
 - `Performance.TIME_PHYSICS_PROCESS`는 `_physics_process`가 없으면 0이다. 의미 없는 값은 보고하지 않는다.
-- 봇이 이겼다는 결과만 믿지 않는다. 가만히 있는 봇과 비교해서 실제로 피하는지 확인한다.
-- 커밋할 때 `git add -A`를 쓰지 않는다. 내가 바꾼 파일만 이름으로 지정해 add한다(사용자의 AGENTS.md 수정이 내 커밋에 섞였었다).
-- 도구 사용법을 짐작해서 문서에 적지 않는다. 설치된 버전의 `--help`로 확인한 뒤 적는다(codex exec 옵션을 짐작했었다).
-- Codex가 read-only로만 돌면 원인을 추측하기 전에 `codex doctor`의 `sandbox backend`부터 본다(신뢰 등록이 원인이라고 잘못 추측했었다). 처음엔 `disabled`였고, 2026-11-29 사용자가 권한을 준 뒤 `elevated`로 바뀌었다. 쓰기 모드가 실제로 되는지는 아직 확인하지 않았으므로, 다음에 넘길 때 실행 기록 첫머리의 `sandbox:` 값을 보고 텍스트 전용 방식을 계속할지 정한다.
-- 실행할 수 없는(read-only) Codex는 자기 결과를 검증하지 못해서 "통과"라고 보고해도 틀린다(픽셀 도안 3회 중 실행 가능 1회). Codex 보고는 항상 직접 실행하고 눈으로 본 뒤 판단한다.
-- PowerShell 5.1에서 한글 텍스트를 외부 프로그램에 파이프로 넘기면 깨진다. 한글 지시서는 파일 경로만 넘겨서 읽게 하거나, `$OutputEncoding = [Text.UTF8Encoding]::new($false)`를 먼저 설정한다.
-- `--headless`의 화면은 1152x**1152**다(실제 창은 1152x648). 테스트는 첫 프레임 **뒤에** `root.size = Vector2i(1152, 648)`로 맞춘다(첫 프레임 전에 정하면 덮어써진다). 블록 게임 시절 테스트·봇은 더 긴 화면에서 돌았었다.
-- Codex 픽셀 도안은 "절반 도안 + 좌우 대칭" 방식에서 계속 절반 안에 그림 전체를 그린다(우주선 2회, 적 A 1회). 보고서의 "통과"와 본문 내용이 서로 다를 때도 있다.
-- 헤드리스(더미 오디오)에서는 재생했던 소리가 종료 시 `resources still in use at exit`로 남는다(창 모드에서는 안 남음). `run.ps1`은 `--verbose`로 다시 돌려 남은 자원이 전부 `res://audio/`일 때만 경고로 낮춘다. 소리가 실제로 나오는지는 창 모드에서 `AudioServer.get_bus_peak_volume_left_db`로 잰다.
-- 실험하려고 넣은 설정(테스트 시작 시 음소거)이 다른 테스트를 깨뜨렸다. 실험이 실패하면 넣은 설정을 바로 되돌린다.
-- 충돌 콜백(area_entered) 안에서 Area2D를 `add_child`하면 "flushing queries" 오류가 난다. 충돌 중에 생길 수 있는 노드(아이템 등)는 `add_child.call_deferred`로 추가한다. `take_hit()`을 직접 부르는 테스트로는 못 잡고, 실제 총알로 잡는 봇·테스트에서 드러났다. 실제 입력·충돌 경로로도 테스트한다.
-- 같은 문제를 고칠 때는 비슷한 다른 곳도 같이 고친다(오디오 종료 경고를 run.ps1만 고치고 run_bench.ps1은 빼먹어서 "회귀 실패"로 잘못 기록됐었다).
-- 검사 결과를 판정하려고 같은 실행을 한 번 더 돌리지 않는다. 결과가 실행마다 달라 판정이 흔들리고, 기록(봇 로그)이 두 번 쌓인다. 필요한 정보(`--verbose`)는 첫 실행에서 같이 받는다.
-- `.ps1`(한글 출력)은 Bash에서 `powershell.exe`로 부르지 말고 PowerShell 도구로 직접 돌린다. Bash를 거치면 한글이 깨져서 `PERF_LOG.md`에 깨진 글자가 기록됐다.
-- 깨진 기록을 고칠 때 `perl -pi … /g`처럼 파일 전체를 한꺼번에 바꾸지 않는다. 멀쩡하던 옛 항목까지 망가뜨렸다. 커밋된 상태로 되돌린 뒤 새 항목만 다시 쓴다.
-- Codex 텍스트 결과: 전체 폭 도안 + Claude 검사(`sprite_check.gd`) 방식으로 바꾸니 1회차 10장 중 9장이 검사를 통과했다(절반 도안 방식은 거의 실패). 큰 그림(행성·은하)은 수식 코드로 받으면 1회에 통과했다. 그래도 검사 통과 ≠ 의도대로 그림이므로(W·S 상징이 비슷했음) 확대해서 눈으로 본다.
-- GDScript `const`는 다른 `const`(팔레트 등)를 넣은 딕셔너리를 값으로 가질 수 없다("constant expression이 아님"). 그럴 때는 `var`로 쓴다.
+
+**Godot**
+- 실행 파일은 바탕화면 쪽(`Downloads\Godot_v4.7.2-stable_win64.exe`는 콘솔 래퍼만 든 폴더).
+- `_draw()`로만 그리면 에디터에 안 보인다. 화면 요소는 노드로.
+- SceneTree 스크립트에서 `_initialize` 때 붙인 노드는 아직 `_ready` 전이다. 한 프레임 기다린 뒤 쓴다.
+- GDScript: 타입 없는 값은 `:=` 추론이 안 된다(`var x: float = ...`). `const`는 다른 `const`를 담은 딕셔너리를 값으로 못 가진다(`var`로).
+- `res://` 안의 `.csv`는 번역 파일로 가져간다. 기록 폴더에 `.gdignore`.
+- `--headless` 화면은 1152x**1152**다. 테스트는 첫 프레임 **뒤에** `root.size = Vector2i(1152, 648)`로 맞춘다.
+- 헤드리스(더미 오디오)는 재생했던 소리가 종료 시 `resources still in use at exit`로 남는다(창 모드는 안 남음). 남은 자원이 전부 `res://audio/`일 때만 경고로 본다. 실제 소리는 창 모드에서 `AudioServer.get_bus_peak_volume_left_db`로 잰다.
+- 새 그림(png)을 만든 뒤에는 `--headless --import`를 돌려야 `load()`가 된다(에디터는 자동, 헤드리스 테스트는 안 됨).
+- 창 모드 캡처 스크립트는 프레임 수로 기다리면 실제 시간이 훨씬 짧다(수천 FPS). `--fixed-fps 60`으로 돌리거나 시간으로 기다린다.
+
+**Windows·PowerShell**
+- 한글이 든 `.ps1`은 UTF-8 **BOM**으로 저장한다(PowerShell 5.1).
+- 한글 텍스트를 외부 프로그램에 파이프로 넘기면 깨진다. 파일 경로로 넘기거나 `$OutputEncoding`을 UTF-8로.
+- 한글을 출력하는 `.ps1`은 Bash에서 `powershell.exe`로 부르지 말고 PowerShell 도구로 직접 돌린다(PERF_LOG에 깨진 글자가 기록됨).
+- PowerShell에서 `claude mcp add ... -- 명령`은 `--`가 사라진다. `.mcp.json`을 직접 쓴다.
+- 내 셸은 로그인 창을 못 띄운다. 첫 `git push` 같은 인증은 터미널 탭(run_in_terminal)에서.
+
+**Codex**
+- 쓰기 권한 없이(read-only) 돌면 자기 결과를 검증하지 못해 "통과"라고 해도 틀린다. 항상 직접 실행하고 확대해서 눈으로 본다. 2026-11-29 사용자가 권한을 준 뒤 `sandbox backend`가 `disabled` → `elevated`. 쓰기 모드는 아직 확인 안 함(다음에 넘길 때 실행 기록의 `sandbox:` 값을 본다).
+- 픽셀 도안은 "절반 도안 + 대칭"이면 계속 실패했다(절반 안에 전체를 그림). **전체 폭 도안 + `tools/sprite_check.gd` 검사**로 바꾸니 적·아이템 10장 중 9장, 보스 5장 중 5장이 1회차에 통과했다. 큰 그림(행성·은하)은 **수식 코드**로 받으면 1회에 통과했다.
+- 검사 통과 ≠ 의도대로 그림이다(W·S 상징이 비슷했음). 보고서 첫 줄과 본문이 다를 때도 있다.

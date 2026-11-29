@@ -4,14 +4,20 @@ extends "res://tests/lib/test_case.gd"
 ## - 판단에는 화면에 보이는 정보(적·적 총알의 위치와 속도, 내 위치)만 쓴다.
 ## - 깼는지, 걸린 시간(게임 시간), 잃은 체력, 처치 수를 tests/results/bot_log.csv에 남긴다.
 ##
+## 보스(스테이지)마다 한 줄. 스테이지 시작(탄 갈래 0, 체력 3)부터 보스를 잡을 때까지 싸운다.
+##   stage: 스테이지 번호 / limit_seconds: 이 시간 안에 보스를 못 잡으면 실패 / seeds: 재현용 시드
 ## 보스를 추가하면 ENCOUNTERS에 한 줄 넣는다.
-##   scene: 띄울 씬 / goal_seconds: 이만큼 버티면 클리어 / seeds: 같은 조건으로 재현할 시드 목록
 
 const ENCOUNTERS := [
-	{"name": "shooter_survival", "scene": "res://main.tscn", "goal_seconds": 60.0, "seeds": [11, 22, 33]},
+	{"name": "stage1_boss", "stage": 1, "limit_seconds": 180.0, "seeds": [11]},
+	{"name": "stage2_boss", "stage": 2, "limit_seconds": 180.0, "seeds": [11]},
+	{"name": "stage3_boss", "stage": 3, "limit_seconds": 180.0, "seeds": [11]},
+	{"name": "stage4_boss", "stage": 4, "limit_seconds": 180.0, "seeds": [11]},
+	{"name": "stage5_boss", "stage": 5, "limit_seconds": 180.0, "seeds": [11]},
 ]
+const SCENE := "res://main.tscn"
 const LOG_PATH := "res://tests/results/bot_log.csv"
-const LOG_HEADER := "date,encounter,seed,result,time_s,hp_lost,max_hp,kills,pickups,shot_lv"
+const LOG_HEADER := "date,encounter,seed,result,time_s,boss_time_s,hp_lost,max_hp,kills,pickups,shot_lv"
 const PLAYER_RADIUS := 14.0
 const LOOK_TIMES := [0.08, 0.16, 0.25, 0.35, 0.5]
 const DIRS := [
@@ -26,12 +32,12 @@ func _run() -> void:
 	for enc in ENCOUNTERS:
 		for seed_value in enc.seeds:
 			var r := await _fight(enc, seed_value)
-			rows.append("%s,%s,%d,%s,%.2f,%d,%d,%d,%d,%d" % [
+			rows.append("%s,%s,%d,%s,%.2f,%.2f,%d,%d,%d,%d,%d" % [
 				Time.get_datetime_string_from_system(), enc.name, seed_value,
-				"cleared" if r.cleared else "failed", r.time, r.hp_lost, r.max_hp, r.kills,
+				"cleared" if r.cleared else "failed", r.time, r.boss_time, r.hp_lost, r.max_hp, r.kills,
 				r.pickups, r.shot_lv])
-			print("BOT %s seed=%d -> %s  시간 %.2fs  잃은 체력 %d/%d  처치 %d  아이템 %d  끝 단계 SHOT %d" % [
-				enc.name, seed_value, "클리어" if r.cleared else "실패", r.time, r.hp_lost, r.max_hp, r.kills,
+			print("BOT %s seed=%d -> %s  전체 %.1fs  보스전 %.1fs  잃은 체력 %d/%d  처치 %d  아이템 %d  끝 단계 SHOT %d" % [
+				enc.name, seed_value, "클리어" if r.cleared else "실패", r.time, r.boss_time, r.hp_lost, r.max_hp, r.kills,
 				r.pickups, r.shot_lv])
 			if not r.cleared:
 				cleared_all = false
@@ -42,19 +48,29 @@ func _run() -> void:
 
 
 func _fight(enc: Dictionary, seed_value: int) -> Dictionary:
-	var main: Node = load(enc.scene).instantiate()
+	var main: Node = load(SCENE).instantiate()
 	main.fixed_seed = seed_value
+	main.first_stage = enc.stage
 	root.add_child(main)
 	await process_frame
+	main.skip_intro()
 	Input.action_press("fire")
+	var boss_start := -1.0
+	var hp_min: int = main.player.max_hp
 	while true:
 		await process_frame
-		if main.game_over or main.elapsed >= enc.goal_seconds:
+		hp_min = mini(hp_min, main.player.hp)
+		if boss_start < 0.0 and is_instance_valid(main.boss):
+			boss_start = main.elapsed
+		if main.game_over or main.phase == main.Phase.CLEAR or main.elapsed >= enc.limit_seconds:
 			break
 		_steer(main)
+	var cleared: bool = main.phase == main.Phase.CLEAR and not main.game_over
 	var result := {
-		"cleared": not main.game_over, "time": main.elapsed,
-		"hp_lost": main.player.max_hp - maxi(main.player.hp, 0), "max_hp": main.player.max_hp,
+		"cleared": cleared, "time": main.elapsed,
+		"boss_time": main.elapsed - boss_start if boss_start >= 0.0 else 0.0,
+		# 클리어하면 체력이 다시 차므로, 싸우는 동안 가장 낮았던 체력으로 잃은 양을 센다.
+		"hp_lost": main.player.max_hp - maxi(hp_min, 0), "max_hp": main.player.max_hp,
 		"kills": main.kills, "pickups": main.pickups,
 		"shot_lv": main.player.shot_level,
 	}
@@ -82,6 +98,10 @@ func _steer(main: Node) -> void:
 		if e.position.y > lowest and e.position.y < p.y - 80.0:
 			lowest = e.position.y
 			aim_x = e.position.x
+	# 보스가 있으면 보스 몸체도 피하고, 보스 아래를 노린다.
+	for b in main.bosses.get_children():
+		threats.append([b.position, b.velocity, b.half_width])
+		aim_x = b.position.x
 	var home_y := view.y - 90.0
 	# 화면 아래쪽 절반에 있는 가장 가까운 아이템을 목표로 삼는다(보이는 정보만 씀).
 	var item_pos := Vector2.INF

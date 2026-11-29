@@ -13,6 +13,7 @@ func _run() -> void:
 	await _test_dive()
 	await _test_formation()
 	await _test_move_unlock()
+	await _test_bosses()
 	await _test_powerups()
 	await _test_drops()
 	await _test_art()
@@ -250,18 +251,86 @@ func _test_formation() -> void:
 	await _free(main)
 
 
+## 스테이지마다 적 종류·움직임이 늘어난다.
 func _test_move_unlock() -> void:
 	var main := _fresh()
 	await wait_frames(1)
-	main.elapsed = 5.0
-	check(main.available_moves("A") == ["straight", "sway"], "[P1] 5초: A형 직선·S자")
-	main.elapsed = 12.0
-	check(main.available_moves("A").has("side"), "[P1] 10초부터: 옆 등장")
-	main.elapsed = 25.0
-	check(not main.available_moves("B").has("dive"), "[P1] 25초: 돌진 아직")
-	main.elapsed = 35.0
-	check(main.available_moves("B").has("dive"), "[P1] 30초부터: 돌진")
+	var want := [
+		[1, ["A"], ["straight", "sway"], []],
+		[2, ["A", "B"], ["straight", "sway", "side"], ["aimed"]],
+		[3, ["A", "B", "C"], ["straight", "sway", "side"], ["aimed"]],
+		[4, ["A", "B", "C"], ["straight", "sway", "side"], ["aimed", "dive"]],
+		[5, ["A", "B", "C"], ["straight", "sway", "side"], ["aimed", "dive"]],
+	]
+	for w in want:
+		main.start_stage(w[0])
+		var kinds: Array = main.available_kinds()
+		kinds.sort()
+		check(kinds == w[1], "[P1] 스테이지 %d 적 종류 %s" % [w[0], str(kinds)])
+		check(main.available_moves("A") == w[2], "[P1] 스테이지 %d A형 움직임 %s" % [w[0], str(main.available_moves("A"))])
+		check(main.available_moves("B") == w[3], "[P1] 스테이지 %d B형 움직임 %s" % [w[0], str(main.available_moves("B"))])
+	main.start_stage(5)
+	main.skip_intro()
+	var a: Node = main._spawn_enemy("A", "straight")
+	check(is_equal_approx(a.speed, 140.0 * 1.2) and is_equal_approx(a.bullet_speed, 300.0 * 1.2), "[P1] 스테이지 5: 적·적 총알 1.2배 (속도 %.0f)" % a.speed)
 	await _free(main)
+
+
+## 보스 5종: 등장, 쏘기, 체력에 따른 단계 변화, 체력 막대, 총알 색, 처치
+func _test_bosses() -> void:
+	for id in range(1, 6):
+		var main := _fresh(7000 + id)
+		await wait_frames(1)
+		main.start_stage(id)
+		var b: Node = main.skip_to_boss()
+		check(b.boss_id == id and b.max_hp == b.BOSSES[id].hp, "[P1] 보스 %d 등장 (체력 %d)" % [id, b.max_hp])
+		check(b.get_node("Visual").visible and b.get_node("Visual").texture != null, "[P1] 보스 %d 그림 표시" % id)
+		var frames := 0
+		while b.entering and frames < 400:
+			await process_frame
+			frames += 1
+		check(not b.entering and is_equal_approx(b.position.y, b.enter_y), "[P1] 보스 %d 자리 잡음 (%d프레임)" % [id, frames])
+		var before: int = main.enemy_bullets.get_child_count()
+		await wait_frames(150)
+		var shot: int = main.enemy_bullets.get_child_count() - before
+		check(shot > 0, "[P1] 보스 %d 1단계 공격 (%d발)" % [id, shot])
+		var tinted := true
+		for eb in main.enemy_bullets.get_children():
+			if eb.modulate != main.BOSS_BULLET_TINT:
+				tinted = false
+		check(tinted, "[P1] 보스 %d 총알은 분홍빛" % id)
+		var thresholds: Array = b.BOSSES[id].phases
+		for p in range(1, thresholds.size()):
+			var target_hp := int(floor(b.max_hp * thresholds[p]))
+			b.take_hit(b.hp - target_hp)
+			check(b.phase == p and b.flash > 0.0, "[P1] 보스 %d 체력 %d%% 이하 → %d단계" % [id, int(thresholds[p] * 100), p + 1])
+			await wait_frames(2)
+			check(absf(main.boss_bar_fill.size.x / main.boss_bar.size.x - b.hp_ratio()) < 0.02, "[P1] 보스 %d 체력 막대 %.0f%%" % [id, b.hp_ratio() * 100])
+			var nb: int = main.enemy_bullets.get_child_count()
+			await wait_frames(120)
+			check(main.enemy_bullets.get_child_count() != nb or main.sound_log.size() > 0, "[P1] 보스 %d %d단계 공격" % [id, p + 1])
+		b.take_hit(b.hp)
+		await wait_frames(2)
+		check(main.phase == main.Phase.CLEAR and not is_instance_valid(b), "[P1] 보스 %d 처치" % id)
+		check(main.enemy_bullets.get_child_count() == 0, "[P1] 보스 %d 처치 시 총알 정리" % id)
+		await _free(main)
+	# 패턴 확인: 보스 1의 2단계 원형 탄막은 한 번에 12발
+	var m := _fresh(99)
+	await wait_frames(1)
+	var b1: Node = m.skip_to_boss()
+	while b1.entering:
+		await process_frame
+	b1.take_hit(b1.hp - int(b1.max_hp * 0.6))
+	var counts := []
+	var last: int = m.enemy_bullets.get_child_count()
+	for i in 200:
+		await process_frame
+		var now: int = m.enemy_bullets.get_child_count()
+		if now - last >= 12:
+			counts.append(now - last)
+		last = now
+	check(counts.size() > 0 and counts.has(12), "[P1] 보스 1 원형 탄막 12발 %s" % str(counts))
+	await _free(m)
 
 
 func _pickup(main: Node, kind: String) -> void:
@@ -405,10 +474,12 @@ func _test_art() -> void:
 func _test_hud() -> void:
 	var main := _fresh()
 	await wait_frames(1)
-	check(main.time_label.text == "00:00", "[P1] 생존 시간 시작 00:00")
-	main.elapsed = 83.4
+	check(main.time_label.text.begins_with("STAGE 1") and main.time_label.text.ends_with("01:00"), "[P1] 위 가운데: 스테이지와 보스까지 남은 시간 (%s)" % main.time_label.text)
+	main.stage_time = 36.6
 	await wait_frames(1)
-	check(main.time_label.text == "01:23", "[P1] 생존 시간 표시 (%s)" % main.time_label.text)
+	check(main.time_label.text.ends_with("00:24"), "[P1] 남은 시간 줄어듦 (%s)" % main.time_label.text)
+	main.elapsed = 83.4
+	check(main.time_text() == "01:23", "[P1] 총 플레이 시간 (%s)" % main.time_text())
 	var stars: Node = main.get_node("Starfield")
 	var layers := 0
 	for c in stars.get_children():
@@ -419,21 +490,39 @@ func _test_hud() -> void:
 	await _free(main)
 
 
+## 스테이지별로 실제로 뽑히는 적 종류, 생성 간격(시작 → 60초), 편대 유무
 func _test_unlock_order() -> void:
 	var main := _fresh()
 	await wait_frames(1)
 	var seen := {}
-	for t in [[5.0, ["A"]], [25.0, ["A", "B"]], [50.0, ["A", "B", "C"]]]:
-		main.elapsed = t[0]
+	for t in [[1, ["A"]], [2, ["A", "B"]], [3, ["A", "B", "C"]]]:
+		main.start_stage(t[0])
+		main.skip_intro()
 		seen.clear()
 		for i in 300:
 			seen[main._pick_kind()] = true
 		var got := seen.keys()
 		got.sort()
-		check(got == t[1], "[P1] %.0f초에 나오는 적 %s" % [t[0], str(got)])
-	main.elapsed = 100.0
-	await wait_frames(1)
-	check(is_equal_approx(main.spawn_timer.wait_time, 0.5), "[P1] 생성 간격 하한 0.5초")
+		check(got == t[1], "[P1] 스테이지 %d에서 뽑히는 적 %s" % [t[0], str(got)])
+	for s in [1, 5]:
+		main.start_stage(s)
+		main.skip_intro()
+		main.spawn_timer.stop()
+		var sp: Array = main.STAGES[s - 1].spawn
+		check(is_equal_approx(main.spawn_timer.wait_time, sp[0]), "[P1] 스테이지 %d 생성 간격 시작 %.1f초" % [s, sp[0]])
+		main.stage_time = main.STAGE_LENGTH - 0.5
+		await wait_frames(1)
+		check(absf(main.spawn_timer.wait_time - sp[1]) < 0.01, "[P1] 스테이지 %d 생성 간격 끝 %.1f초 (%.2f)" % [s, sp[1], main.spawn_timer.wait_time])
+	main.start_stage(1)
+	main.skip_intro()
+	main.stage_time = 45.0
+	await wait_frames(2)
+	check(main.formation_queue.is_empty() and main.formations.is_empty(), "[P1] 스테이지 1은 편대 없음")
+	main.start_stage(2)
+	main.skip_intro()
+	main.stage_time = 20.5
+	await wait_frames(2)
+	check(not main.formations.is_empty(), "[P1] 스테이지 2는 20초에 편대")
 	await _free(main)
 
 
@@ -459,7 +548,9 @@ func _test_determinism() -> void:
 	var sigs := []
 	for s in [4242, 4242, 999]:
 		var m := make_main(s, true)
-		m.elapsed = 50.0  # 세 종류가 모두 나오는 구간
+		m.start_stage(5)  # 모든 종류·움직임이 나오는 스테이지
+		m.skip_intro()
+		m.stage_time = 30.0
 		await wait_frames(600)
 		sigs.append(state_signature(m))
 		m.queue_free()
@@ -475,7 +566,7 @@ func _test_sounds() -> void:
 	await wait_frames(1)
 	var log: Array[String] = main.sound_log
 	check(log.has("BGM"), "[P1] 시작하면 배경음악")
-	for n in ["Shoot", "EnemyHit", "Explosion", "PlayerHit", "GameOver", "Restart", "PowerUp", "BGM"]:
+	for n in ["Shoot", "EnemyHit", "Explosion", "PlayerHit", "GameOver", "Restart", "PowerUp", "Warning", "StageClear", "BGM"]:
 		var p: AudioStreamPlayer = main.audio.get_node_or_null(n)
 		check(p != null and p.stream != null, "[P1] 소리 노드·파일 연결: %s" % n)
 

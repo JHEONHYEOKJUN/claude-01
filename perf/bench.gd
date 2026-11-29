@@ -56,13 +56,16 @@ func _run() -> void:
 		if measuring: _record("player.gd:_process", t1 - t)
 
 		t = t1
-		spawn_acc += DT
-		if spawn_acc >= main.spawn_timer.wait_time:
-			spawn_acc -= main.spawn_timer.wait_time
-			main._spawn_enemy()
+		# 잡몹은 잡몹 구간에서만 나온다(보스전에는 생성 타이머가 멈춰 있음).
+		if main.phase == main.Phase.MOBS:
+			spawn_acc += DT
+			if spawn_acc >= main.spawn_timer.wait_time:
+				spawn_acc -= main.spawn_timer.wait_time
+				main._spawn_enemy()
 		t1 = Time.get_ticks_usec()
 		if measuring: _record("main.gd:_spawn_enemy", t1 - t)
 
+		_manual(main.bosses.get_children(), "boss.gd:_process (탄막 포함)", measuring)
 		var enemies: Array = main.enemies.get_children()
 		_manual(enemies, "enemy.gd:_process (전체, 발사 포함)", measuring)
 		var ebs: Array = main.enemy_bullets.get_children()
@@ -85,7 +88,7 @@ func _run() -> void:
 
 	var e_avg := _avg_i(enemy_counts)
 	var b_avg := _avg_i(bullet_counts)
-	print("함수별 프레임 시간 (%d프레임, 시드 %d, 시작 %.0f초, 플레이어 무적·발사 안 함)" % [FRAMES, SEED, START_ELAPSED])
+	print("함수별 프레임 시간 (%d프레임, 시드 %d, 보스 5 3단계 탄막, 플레이어 무적·발사 안 함)" % [FRAMES, SEED])
 	for r in rows:
 		print("  %-36s 평균 %7.1f µs   최대 %6d µs   비중 %5.1f%%" % [r.name, r.avg_us, r.max_us, r.share])
 	print("  스크립트 합계 평균 %.1f µs (60FPS 한 프레임 예산 16667 µs)" % total_avg)

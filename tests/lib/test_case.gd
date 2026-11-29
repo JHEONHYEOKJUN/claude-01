@@ -53,12 +53,15 @@ func finish() -> void:
 
 
 ## 시드를 고정한 메인 씬을 띄운다. invincible이면 플레이어가 피해를 받지 않는다.
-func make_main(seed_value: int = 1234, invincible: bool = false) -> Node:
+## 스테이지 시작 글자(2초)는 건너뛰고 바로 잡몹 구간에서 시작한다(skip_intro=false면 그대로).
+func make_main(seed_value: int = 1234, invincible: bool = false, skip_intro: bool = true) -> Node:
 	var main: Node = load(MAIN_SCENE).instantiate()
 	main.fixed_seed = seed_value
 	root.add_child(main)
 	if invincible:
 		main.player.god_mode = true
+	if skip_intro:
+		main.skip_intro()
 	return main
 
 
@@ -79,6 +82,7 @@ func spawn_enemy_bullet(main: Node, pos: Vector2, vel: Vector2) -> Node:
 ## 같은 판인지 비교하기 위한 상태 요약 문자열.
 func state_signature(main: Node) -> String:
 	var parts := PackedStringArray()
+	parts.append("stage=%d,%d,%.2f" % [main.stage, main.phase, main.stage_time])
 	parts.append("score=%.2f" % main.score)
 	parts.append("kills=%d" % main.kills)
 	parts.append("over=%s" % str(main.game_over))
@@ -92,4 +96,6 @@ func state_signature(main: Node) -> String:
 		parts.append("eb:%.1f,%.1f" % [b.position.x, b.position.y])
 	for p in main.powerups.get_children():
 		parts.append("pu:%s:%.1f,%.1f" % [p.kind, p.position.x, p.position.y])
+	for b in main.bosses.get_children():
+		parts.append("boss%d:%.1f,%.1f,%d,%d" % [b.boss_id, b.position.x, b.position.y, b.hp, b.phase])
 	return "|".join(parts)

@@ -1,40 +1,46 @@
 extends Node2D
-## 세로 슈팅 게임 진행: 적 생성(시간에 따라 종류·움직임 추가, 편대 비행), 총알, 파워업,
-## 점수, 체력, 생존 시간, 게임 오버/재시작, 소리.
-## 조작: 방향키/WASD 이동, Space/Z 발사, M 음소거. 게임 오버 후 Enter 또는 R로 재시작.
+## 세로 슈팅 게임 진행: 5스테이지. 스테이지마다 60초 잡몹 → 경고 → 보스 → 클리어 → 다음 스테이지.
+## 5스테이지 보스를 잡으면 ALL CLEAR(엔딩). 게임 오버 시 죽은 스테이지 처음부터(점수 0, 탄 갈래 초기화).
+## 스테이지 사이에는 체력이 다 차고 탄 갈래는 유지된다.
+## 조작: 방향키/WASD 이동, Space/Z 발사, M 음소거. 게임 오버·엔딩 후 Enter 또는 R.
 
 const InputSetup := preload("res://input_setup.gd")
 const PlayerBulletScene := preload("res://player_bullet.tscn")
 const EnemyBulletScene := preload("res://enemy_bullet.tscn")
 const PowerUpScene := preload("res://powerup.tscn")
+const BossScene := preload("res://boss.tscn")
 const ENEMY_SCENES := {
 	"A": preload("res://enemy_a.tscn"),
 	"B": preload("res://enemy_b.tscn"),
 	"C": preload("res://enemy_c.tscn"),
 }
-## 이 시간(초)부터 등장한다.
-const UNLOCK_TIME := {"A": 0.0, "B": 20.0, "C": 45.0}
-## 등장한 종류끼리의 생성 비율.
-const SPAWN_WEIGHT := {"A": 6, "B": 3, "C": 1}
-## 종류별로 고를 수 있는 움직임: [이름, 비율, 등장 시간(초)]
-const MOVES := {
-	"A": [["straight", 5, 0.0], ["sway", 5, 0.0], ["side", 4, 10.0]],
-	"B": [["aimed", 6, 0.0], ["dive", 4, 30.0]],
-	"C": [["turret", 1, 0.0]],
-}
+## 스테이지별 잡몹 설정
+##   kinds: 나오는 종류와 비율 / moves: 종류별 움직임과 비율 / spawn: 생성 간격(시작 → 60초 때)
+##   formation_every: 편대 간격(초, 0이면 없음) / speed: 적·적 총알 속도 배수
+const STAGES := [
+	{"kinds": {"A": 1}, "moves": {"A": [["straight", 5], ["sway", 5]]},
+		"spawn": [1.2, 1.0], "formation_every": 0.0, "speed": 1.0},
+	{"kinds": {"A": 6, "B": 3}, "moves": {"A": [["straight", 4], ["sway", 4], ["side", 3]], "B": [["aimed", 1]]},
+		"spawn": [1.1, 0.9], "formation_every": 20.0, "speed": 1.0},
+	{"kinds": {"A": 6, "B": 3, "C": 1}, "moves": {"A": [["straight", 4], ["sway", 4], ["side", 3]], "B": [["aimed", 1]], "C": [["turret", 1]]},
+		"spawn": [1.0, 0.8], "formation_every": 20.0, "speed": 1.0},
+	{"kinds": {"A": 6, "B": 4, "C": 1}, "moves": {"A": [["straight", 3], ["sway", 3], ["side", 5]], "B": [["aimed", 4], ["dive", 5]], "C": [["turret", 1]]},
+		"spawn": [0.9, 0.7], "formation_every": 15.0, "speed": 1.0},
+	{"kinds": {"A": 6, "B": 4, "C": 2}, "moves": {"A": [["straight", 3], ["sway", 3], ["side", 5]], "B": [["aimed", 4], ["dive", 5]], "C": [["turret", 1]]},
+		"spawn": [0.8, 0.6], "formation_every": 15.0, "speed": 1.2},
+]
+enum Phase { INTRO, MOBS, WARNING, BOSS, CLEAR }
+const STAGE_LENGTH := 60.0  ## 보스가 나오기 전까지 버티는 시간
+const INTRO_TIME := 2.0
+const WARNING_TIME := 2.0
+const CLEAR_TIME := 2.5
 ## 움직임 이름 → enemy.gd의 Move 값
 const MOVE_ENUM := {"straight": 0, "aimed": 0, "turret": 0, "sway": 1, "side": 2, "dive": 3, "path": 4}
-const SPAWN_START := 1.2
-const SPAWN_MIN := 0.5
-const SPAWN_DECAY := 0.01
 const TIME_SCORE_PER_SEC := 10.0
 const RESTART_DELAY := 0.6
-## 편대 비행: 15초부터 15초마다, A형 5대가 0.35초 간격으로 같은 곡선을 따라간다.
-const FORMATION_START := 15.0
-const FORMATION_EVERY := 15.0
+## 편대 비행: A형 5대가 0.35초 간격으로 같은 곡선을 따라간다.
 const FORMATION_SIZE := 5
 const FORMATION_GAP := 0.35
-## 파워업
 ## 적이 나올 때 아이템을 가질 확률. 가진 적(carrier)은 금색으로 보이고 잡으면 반드시 떨군다.
 const CARRIER_CHANCE := {"A": 0.10, "B": 0.25, "C": 0.70}
 const DROP_WEIGHT := {"W": 50, "H": 25, "S": 25}
@@ -45,6 +51,8 @@ const ENEMY_LOOKS := {
 }
 ## 금색 그림이 아직 없을 때 대신 쓰는 금색 물들이기
 const GOLD_TINT := Color(1.7, 1.35, 0.45)
+## 보스 총알은 잡몹 총알과 같은 그림에 분홍빛을 더한다.
+const BOSS_BULLET_TINT := Color(1.5, 0.75, 1.4)
 const PICKUP_SCORE := 50
 const FULL_HEAL_SCORE := 200
 ## 칸 색
@@ -54,6 +62,7 @@ const CELL_OFF := Color(1, 1, 1, 0.15)
 
 @onready var player: Area2D = $Player
 @onready var enemies: Node2D = $Enemies
+@onready var bosses: Node2D = $Bosses
 @onready var player_bullets: Node2D = $PlayerBullets
 @onready var enemy_bullets: Node2D = $EnemyBullets
 @onready var powerups: Node2D = $PowerUps
@@ -62,9 +71,13 @@ const CELL_OFF := Color(1, 1, 1, 0.15)
 @onready var score_label: Label = $HUD/ScoreLabel
 @onready var best_label: Label = $HUD/BestLabel
 @onready var time_label: Label = $HUD/TimeLabel
+@onready var banner: Label = $HUD/Banner
+@onready var boss_bar: Control = $HUD/BossBar
+@onready var boss_bar_fill: ColorRect = $HUD/BossBar/Fill
 @onready var hp_cells: Container = $HUD/HPRow/Cells
 @onready var shot_cells: Container = $HUD/PowerPanel/ShotRow/Cells
 @onready var game_over_panel: Control = $HUD/GameOverPanel
+@onready var title_label: Label = $HUD/GameOverPanel/Center/VBox/Title
 @onready var hint_label: Label = $HUD/GameOverPanel/Center/VBox/Hint
 @onready var mute_label: Label = $HUD/MuteLabel
 @onready var audio: Node = $Audio
@@ -72,17 +85,25 @@ const CELL_OFF := Color(1, 1, 1, 0.15)
 
 ## 0이 아니면 이 시드로 고정해서 같은 판이 재현된다(테스트·성능 측정용).
 @export var fixed_seed := 0
+## 처음 시작할 스테이지(확인·테스트용. 게임에서는 1)
+@export var first_stage := 1
 
 var rng := RandomNumberGenerator.new()
-var elapsed := 0.0
+var stage := 1
+var phase := Phase.INTRO
+var phase_timer := 0.0
+var stage_time := 0.0  ## 이번 스테이지 잡몹 구간에서 지난 시간
+var elapsed := 0.0  ## 이번 도전(마지막 재시작 이후)에서 플레이한 총 시간
 var score := 0.0
 var best := 0.0
 var kills := 0
 var pickups := 0
 var game_over := false
+var all_clear := false
 var over_time := 0.0
-var next_formation := FORMATION_START
-var formation_queue: Array = []  # [{t, path, group}]
+var boss: Node = null
+var next_formation := INF
+var formation_queue: Array = []  # [{t, path, group}] (t는 stage_time 기준)
 var formations := {}  # group -> 처치 수
 var formation_id := 0
 ## 재생한 소리 이름 기록(테스트용). 화면 없는 실행에서도 어떤 소리가 났는지 확인할 수 있다.
@@ -102,38 +123,81 @@ func _ready() -> void:
 	player.powered.connect(_on_player_powered)
 	spawn_timer.timeout.connect(_spawn_enemy)
 	bgm.finished.connect(_on_bgm_finished)
+	stage = clampi(first_stage, 1, STAGES.size())
 	_reset()
 
 
+func cfg() -> Dictionary:
+	return STAGES[stage - 1]
+
+
 func _containers() -> Array[Node2D]:
-	return [enemies, player_bullets, enemy_bullets, powerups]
+	return [enemies, bosses, player_bullets, enemy_bullets, powerups]
 
 
-func _reset() -> void:
+func _clear_field() -> void:
 	for c in _containers():
 		for n in c.get_children():
 			c.remove_child(n)
 			n.queue_free()
 		c.process_mode = Node.PROCESS_MODE_INHERIT
+	boss = null
+
+
+## 게임 오버 뒤 다시 시작: 죽은 스테이지 처음부터, 점수 0, 탄 갈래 초기화. (엔딩 뒤에는 1스테이지부터)
+func _reset() -> void:
+	if all_clear:
+		stage = 1
+	all_clear = false
 	elapsed = 0.0
 	score = 0.0
 	kills = 0
 	pickups = 0
 	game_over = false
 	over_time = 0.0
-	next_formation = FORMATION_START
-	formation_queue.clear()
-	formations.clear()
-	var view := get_viewport_rect().size
-	player.reset(Vector2(view.x / 2.0, view.y - 60.0))
 	game_over_panel.hide()
-	spawn_timer.wait_time = SPAWN_START
-	spawn_timer.start()
 	if _started:
 		play_sfx("Restart")
 	_started = true
 	_play_bgm()
+	start_stage(stage, false)
+
+
+## 스테이지를 처음부터 시작한다. keep_power면 탄 갈래를 유지한다(체력은 항상 가득).
+func start_stage(n: int, keep_power: bool = true) -> void:
+	stage = clampi(n, 1, STAGES.size())
+	_clear_field()
+	var shot: int = player.shot_level
+	var view := get_viewport_rect().size
+	player.reset(Vector2(view.x / 2.0, view.y - 60.0))
+	if keep_power:
+		player.shot_level = shot
+	stage_time = 0.0
+	var every: float = cfg().formation_every
+	next_formation = every if every > 0.0 else INF
+	formation_queue.clear()
+	formations.clear()
+	spawn_timer.stop()
+	boss_bar.hide()
+	phase = Phase.INTRO
+	phase_timer = INTRO_TIME
+	_show_banner("STAGE %d" % stage)
 	_update_hud()
+
+
+## 스테이지 시작 글자를 건너뛰고 바로 잡몹 구간으로(테스트·확인용).
+func skip_intro() -> void:
+	if phase == Phase.INTRO:
+		_begin_mobs()
+
+
+## 잡몹 구간을 건너뛰고 바로 보스를 부른다(테스트·확인용).
+func skip_to_boss() -> Node:
+	if phase == Phase.INTRO:
+		_begin_mobs()
+	spawn_timer.stop()
+	formation_queue.clear()
+	return _spawn_boss()
 
 
 func _process(delta: float) -> void:
@@ -145,20 +209,126 @@ func _process(delta: float) -> void:
 			_reset()
 		return
 
-	elapsed += delta
-	score += delta * TIME_SCORE_PER_SEC
-	spawn_timer.wait_time = maxf(SPAWN_MIN, SPAWN_START - elapsed * SPAWN_DECAY)
-	_update_formations()
+	match phase:
+		Phase.INTRO:
+			phase_timer -= delta
+			if phase_timer <= 0.0:
+				_begin_mobs()
+		Phase.MOBS:
+			_tick_play(delta)
+			stage_time += delta
+			var sp: Array = cfg().spawn
+			spawn_timer.wait_time = lerpf(sp[0], sp[1], clampf(stage_time / STAGE_LENGTH, 0.0, 1.0))
+			_update_formations()
+			if stage_time >= STAGE_LENGTH:
+				_begin_warning()
+		Phase.WARNING:
+			_tick_play(delta)
+			phase_timer -= delta
+			if phase_timer <= 0.0:
+				_spawn_boss()
+		Phase.BOSS:
+			_tick_play(delta)
+		Phase.CLEAR:
+			phase_timer -= delta
+			if phase_timer <= 0.0:
+				if stage >= STAGES.size():
+					_show_ending()
+				else:
+					start_stage(stage + 1, true)
 	_update_hud()
 
 
+func _tick_play(delta: float) -> void:
+	elapsed += delta
+	score += delta * TIME_SCORE_PER_SEC
+
+
+func _begin_mobs() -> void:
+	phase = Phase.MOBS
+	banner.hide()
+	spawn_timer.wait_time = cfg().spawn[0]
+	spawn_timer.start()
+
+
+func _begin_warning() -> void:
+	phase = Phase.WARNING
+	phase_timer = WARNING_TIME
+	spawn_timer.stop()
+	formation_queue.clear()
+	_show_banner("WARNING")
+	play_sfx("Warning")
+
+
+func _spawn_boss() -> Node:
+	phase = Phase.BOSS
+	banner.hide()
+	var b := BossScene.instantiate()
+	b.setup(stage, player, cfg().speed)
+	b.position = Vector2(get_viewport_rect().size.x / 2.0, -b.half_size.y * 2.0)
+	b.shoot.connect(_on_boss_shoot)
+	b.damaged.connect(_on_boss_damaged)
+	b.died.connect(_on_boss_died)
+	bosses.add_child(b)
+	boss = b
+	boss_bar.show()
+	return b
+
+
+func _on_boss_shoot(pos: Vector2, vel: Vector2) -> void:
+	var b := _on_enemy_shoot(pos, vel)
+	b.modulate = BOSS_BULLET_TINT
+
+
+func _on_boss_damaged(_b: Node) -> void:
+	play_sfx("EnemyHit")
+
+
+func _on_boss_died(_b: Node, points: int) -> void:
+	if game_over:
+		return
+	score += points
+	kills += 1
+	boss = null
+	play_sfx("Explosion")
+	play_sfx("StageClear")
+	# 남은 잡몹·총알을 지우고 체력을 채운다(탄 갈래는 그대로).
+	for c in [enemies, enemy_bullets]:
+		for n in c.get_children():
+			n.queue_free()
+	player.hp = player.max_hp
+	boss_bar.hide()
+	phase = Phase.CLEAR
+	phase_timer = CLEAR_TIME
+	_show_banner("ALL CLEAR" if stage >= STAGES.size() else "STAGE CLEAR")
+	_update_hud()
+
+
+func _show_ending() -> void:
+	all_clear = true
+	game_over = true
+	over_time = 0.0
+	best = maxf(best, score)
+	spawn_timer.stop()
+	player.set_process(false)
+	banner.hide()
+	title_label.text = "ALL CLEAR"
+	hint_label.text = "Time %s   Score %d  (%d kills)   -   Press Enter or R to play again" % [time_text(), int(score), kills]
+	game_over_panel.show()
+	_stop_bgm()
+
+
+func _show_banner(text: String) -> void:
+	banner.text = text
+	banner.show()
+
+
 # ---------- 적 ----------
-## 지금 시간에 나올 수 있는 적 종류.
+## 이 스테이지에 나오는 적 종류.
 func available_kinds() -> Array[String]:
 	var kinds: Array[String] = []
-	for k in ["A", "B", "C"]:
-		if elapsed >= UNLOCK_TIME[k]:
-			kinds.append(k)
+	for k in cfg().kinds:
+		kinds.append(k)
 	return kinds
 
 
@@ -175,33 +345,34 @@ func _pick_weighted(names: Array, weights: Array) -> String:
 
 
 func _pick_kind() -> String:
-	var kinds := available_kinds()
-	var weights := []
-	for k in kinds:
-		weights.append(SPAWN_WEIGHT[k])
-	return _pick_weighted(kinds, weights)
+	var kinds: Dictionary = cfg().kinds
+	return _pick_weighted(kinds.keys(), kinds.values())
 
 
-## 지금 시간에 그 종류가 쓸 수 있는 움직임.
+## 이 스테이지에서 그 종류가 쓰는 움직임.
 func available_moves(kind: String) -> Array:
 	var names := []
-	for m in MOVES[kind]:
-		if elapsed >= m[2]:
-			names.append(m[0])
+	for m in cfg().moves.get(kind, []):
+		names.append(m[0])
 	return names
+
+
+## 종류별 기본 움직임(그 스테이지 표에 없는 종류를 직접 부를 때 쓴다)
+const DEFAULT_MOVE := {"A": "straight", "B": "aimed", "C": "turret"}
 
 
 func _pick_move(kind: String) -> String:
 	var names := []
 	var weights := []
-	for m in MOVES[kind]:
-		if elapsed >= m[2]:
-			names.append(m[0])
-			weights.append(m[1])
+	for m in cfg().moves.get(kind, []):
+		names.append(m[0])
+		weights.append(m[1])
+	if names.is_empty():
+		return DEFAULT_MOVE[kind]
 	return _pick_weighted(names, weights)
 
 
-## kind·move를 비우면 시간에 맞춰 고른다. 테스트에서 지정할 수 있다.
+## kind·move를 비우면 스테이지에 맞춰 고른다. 테스트에서 지정할 수 있다.
 func _spawn_enemy(kind: String = "", move: String = "") -> Node:
 	if kind == "":
 		kind = _pick_kind()
@@ -209,6 +380,13 @@ func _spawn_enemy(kind: String = "", move: String = "") -> Node:
 		move = _pick_move(kind)
 	var e: Node = ENEMY_SCENES[kind].instantiate()
 	e.move = MOVE_ENUM[move]
+	var m: float = cfg().speed
+	if m != 1.0:
+		e.speed *= m
+		e.bullet_speed *= m
+		e.side_speed *= m
+		e.dive_speed *= m
+		e.path_speed *= m
 	e.setup(rng, player)
 	e.carrier = rng.randf() < CARRIER_CHANCE[kind]
 	_apply_look(e, kind, move)
@@ -251,11 +429,12 @@ func _load_look(look_name: String) -> Texture2D:
 
 
 func _update_formations() -> void:
-	if elapsed >= next_formation:
+	var every: float = cfg().formation_every
+	if every > 0.0 and stage_time >= next_formation:
 		start_formation(rng.randi_range(0, formation_paths.get_child_count() - 1))
 		# 시간이 건너뛴 경우(테스트·측정)에도 밀린 편대를 한꺼번에 내보내지 않는다.
-		next_formation = FORMATION_START + (floorf((elapsed - FORMATION_START) / FORMATION_EVERY) + 1.0) * FORMATION_EVERY
-	while not formation_queue.is_empty() and formation_queue[0].t <= elapsed:
+		next_formation = (floorf(stage_time / every) + 1.0) * every
+	while not formation_queue.is_empty() and formation_queue[0].t <= stage_time:
 		var q: Dictionary = formation_queue.pop_front()
 		_spawn_formation_member(q.path, q.group)
 
@@ -265,7 +444,7 @@ func start_formation(path_index: int) -> int:
 	formation_id += 1
 	formations[formation_id] = 0
 	for i in FORMATION_SIZE:
-		formation_queue.append({"t": elapsed + i * FORMATION_GAP, "path": path_index, "group": formation_id})
+		formation_queue.append({"t": stage_time + i * FORMATION_GAP, "path": path_index, "group": formation_id})
 	return formation_id
 
 
@@ -278,11 +457,12 @@ func _spawn_formation_member(path_index: int, group: int) -> Node:
 	return e
 
 
-func _on_enemy_shoot(pos: Vector2, vel: Vector2) -> void:
+func _on_enemy_shoot(pos: Vector2, vel: Vector2) -> Node:
 	var b := EnemyBulletScene.instantiate()
 	b.position = pos
 	b.velocity = vel
 	enemy_bullets.add_child(b)
+	return b
 
 
 func _on_enemy_damaged(_enemy: Node) -> void:
@@ -354,8 +534,10 @@ func _on_player_died() -> void:
 	spawn_timer.stop()
 	player.set_process(false)
 	for c in _containers():
-		c.process_mode = Node.PROCESS_MODE_DISABLED  # 적·총알·아이템 멈춤
-	hint_label.text = "Time %s   Score %d  (%d kills)   -   Press Enter or R to restart" % [time_text(), int(score), kills]
+		c.process_mode = Node.PROCESS_MODE_DISABLED  # 적·보스·총알·아이템 멈춤
+	banner.hide()
+	title_label.text = "GAME OVER"
+	hint_label.text = "Stage %d   Score %d  (%d kills)   -   Press Enter or R to retry stage %d" % [stage, int(score), kills, stage]
 	game_over_panel.show()
 	_stop_bgm()
 	play_sfx("GameOver")
@@ -368,12 +550,25 @@ func time_text() -> String:
 	return "%02d:%02d" % [s / 60, s % 60]
 
 
+## 위 가운데 글자: 스테이지와 보스까지 남은 시간(보스전에는 BOSS)
+func stage_text() -> String:
+	match phase:
+		Phase.MOBS:
+			var left := int(ceil(maxf(0.0, STAGE_LENGTH - stage_time)))
+			return "STAGE %d   %02d:%02d" % [stage, left / 60, left % 60]
+		Phase.WARNING, Phase.BOSS:
+			return "STAGE %d   BOSS" % stage
+	return "STAGE %d" % stage
+
+
 func _update_hud() -> void:
 	score_label.text = "SCORE  %d" % int(score)
 	best_label.text = "BEST   %d" % int(best)
-	time_label.text = time_text()
+	time_label.text = stage_text()
 	_set_cells(hp_cells, maxi(player.hp, 0), HP_ON)
 	_set_cells(shot_cells, player.shot_level, SHOT_ON)
+	if is_instance_valid(boss):
+		boss_bar_fill.size.x = boss_bar.size.x * boss.hp_ratio()
 
 
 func _set_cells(box: Container, filled: int, on: Color) -> void:
