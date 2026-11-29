@@ -38,5 +38,10 @@ text = "W"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="Icon" type="Sprite2D" parent="."]
+visible = false
+texture_filter = 1
+scale = Vector2(2, 2)
+
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("RectangleShape2D_pu")

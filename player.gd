@@ -1,8 +1,8 @@
 extends Area2D
 ## 플레이어 우주선. 상하좌우 이동(화면 전체), Space/Z 연사, 체력 3칸.
 ## 맞으면 1칸 줄고 잠깐 무적(깜빡임). 적 총알과 적 본체 모두 피해를 준다.
-## 파워업: 탄 갈래(W)·연사 속도(R)는 0~3단계, 맞으면 각각 1단계씩 내려간다.
-##         체력 회복(H), 보호막(S, 몇 초 동안 피해 없음).
+## 파워업: 탄 갈래(W)는 0~3단계, 맞으면 1단계 내려간다. 체력 회복(H), 보호막(S, 몇 초 동안 피해 없음).
+## 연사 속도는 초당 10발로 고정(2026-11-29 사용자 결정으로 연사 업그레이드 제거).
 
 signal shoot(shots: Array)  # [[위치, 속도], ...] 한 번 쏠 때의 총알들
 signal damaged(hp: int)
@@ -17,8 +17,8 @@ const SHOT_PATTERNS := [
 	[[0.0, -10.0], [0.0, 0.0], [0.0, 10.0]],
 	[[0.0, -20.0], [0.0, -10.0], [0.0, 0.0], [0.0, 10.0], [0.0, 20.0]],
 ]
-## 연사 속도 단계별 발사 간격(초): 초당 8, 10, 12, 15발
-const RATE_INTERVALS := [0.125, 0.1, 1.0 / 12.0, 1.0 / 15.0]
+## 발사 간격(초): 초당 10발 고정
+const FIRE_INTERVAL := 0.1
 
 @export var speed := 420.0
 @export var max_hp := 3
@@ -30,7 +30,6 @@ const RATE_INTERVALS := [0.125, 0.1, 1.0 / 12.0, 1.0 / 15.0]
 
 var hp := 3
 var shot_level := 0
-var rate_level := 0
 var shield := 0.0
 var invuln := 0.0
 var fire_cd := 0.0
@@ -50,7 +49,6 @@ func reset(start_pos: Vector2) -> void:
 	position = start_pos
 	hp = max_hp
 	shot_level = 0
-	rate_level = 0
 	shield = 0.0
 	invuln = 0.0
 	fire_cd = 0.0
@@ -61,7 +59,7 @@ func reset(start_pos: Vector2) -> void:
 
 
 func fire_interval() -> float:
-	return RATE_INTERVALS[rate_level]
+	return FIRE_INTERVAL
 
 
 func _process(delta: float) -> void:
@@ -109,11 +107,6 @@ func apply_powerup(kind: String) -> String:
 				return "max"
 			shot_level += 1
 			return "up"
-		"R":
-			if rate_level >= MAX_LEVEL:
-				return "max"
-			rate_level += 1
-			return "up"
 		"H":
 			if hp >= max_hp:
 				return "full"
@@ -145,7 +138,6 @@ func _take_hit(area: Area2D) -> void:
 		return
 	hp -= 1
 	shot_level = maxi(0, shot_level - 1)
-	rate_level = maxi(0, rate_level - 1)
 	invuln = invuln_time
 	if area.is_in_group("enemy_bullet"):
 		area.queue_free()

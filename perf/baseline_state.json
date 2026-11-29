@@ -1,9 +1,9 @@
 {
   "checkpoints": 30,
-  "created": "2026-11-29T16:31:12",
-  "first_checkpoint": "score=10.00|kills=0|over=false|hp=3|lv=0,0|pickups=0|player=576.0,588.0|A:378.3,154.5,1|A:329.0,91.1,1|A:304.6,18.4,1|eb:351.2,193.7",
+  "created": "2026-11-29T19:59:27",
+  "first_checkpoint": "score=10.00|kills=0|over=false|hp=3|lv=0|pickups=0|player=576.0,588.0|A:378.3,154.5,1,-|A:329.0,91.1,1,-|A:304.6,18.4,1,-|eb:351.2,193.7",
   "frames": 1800,
-  "hash": "887902a704e8fb8a53e7d7a736aecf70895e1d77645bf9d6bb91de981f5dcf37",
+  "hash": "c337e3c758d53609a4efa0361ae6173a3d4088453d9e9164182b71d1f8a34cf7",
   "seed": 777,
   "start_elapsed": 70.0
 }

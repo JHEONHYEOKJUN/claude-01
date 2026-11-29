@@ -47,6 +47,8 @@ var side_dir := 1.0
 var curve: Curve2D
 var path_progress := 0.0
 var formation_group := 0
+## 아이템을 가진 적(금색으로 보이고, 잡으면 반드시 아이템을 떨군다). main이 생성할 때 정한다.
+var carrier := false
 
 var hp := 0
 var velocity := Vector2.ZERO
@@ -78,6 +80,12 @@ func _ready() -> void:
 	if hp <= 0:
 		hp = max_hp
 	area_entered.connect(_on_area_entered)
+
+
+## 움직임·금색 여부에 맞는 그림으로 바꾼다. 그림이 없으면 씬에 있는 기본 그림을 그대로 쓴다.
+func set_look(tex: Texture2D) -> void:
+	if tex != null:
+		($Visual as Sprite2D).texture = tex
 
 
 func _process(delta: float) -> void:

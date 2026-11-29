@@ -48,8 +48,11 @@
   - `player.gd`: 상하좌우 이동, 발사, 체력 3칸과 무적 시간.
   - `enemy.gd` + `enemy_a/b/c.tscn`: 적 3종(직선형, 조준형, 포대형). 쏘는 방식(pattern)과 움직임(move: 직선, S자, 옆 등장, 돌진, 편대 곡선)이 따로 있다. 종류별 수치는 각 씬의 인스펙터에, 어떤 움직임이 언제부터 나오는지는 `main.gd`의 `MOVES`에 있다.
   - 편대 경로: `main.tscn`의 `FormationPaths` 아래 Path2D 곡선(에디터에서 점을 끌어 바꿀 수 있다).
-  - `powerup.*`: 파워업 W(탄 갈래)·R(연사)·H(회복)·S(보호막). 드롭 확률·비율은 `main.gd`의 `DROP_CHANCE`·`DROP_WEIGHT`, 단계별 수치는 `player.gd`의 `SHOT_PATTERNS`·`RATE_INTERVALS`.
-  - 배경: `main.tscn`의 `Starfield` 아래 CPUParticles2D 3겹.
+  - `powerup.*`: 파워업 W(탄 갈래)·H(회복)·S(보호막). 연사는 초당 10발 고정(`player.gd`의 `FIRE_INTERVAL`). 아이템 비율은 `main.gd`의 `DROP_WEIGHT`, 탄 갈래 단계는 `player.gd`의 `SHOT_PATTERNS`. 그림은 `art/sprites/items/`.
+  - 금색 적: 나올 때 `main.gd`의 `CARRIER_CHANCE` 확률로 정해지고, 금색 적만 아이템을 떨군다. 그림은 `art/sprites/enemies/<이름>_gold.png`(`tools/make_gold.gd`로 원본에서 색만 바꿔 만든다).
+  - 적 그림: 움직임마다 다른 그림. 연결은 `main.gd`의 `ENEMY_LOOKS`, 파일은 `art/sprites/enemies/`.
+  - 배경: `main.tscn`의 `DeepSpace`(행성·은하, `deep_space.gd`, 게임과 따로 쓰는 무작위) → `Starfield`(CPUParticles2D 3겹).
+  - 그림 검사: `tools/sprite_check.gd`(크기·대칭·한 덩어리·잡티), `tools/art_metrics.gd`.
   - `player_bullet.*`, `enemy_bullet.*`: 총알.
   - `input_setup.gd`: 입력 동작(move_left/right/up/down, fire, mute) 등록. 게임과 봇이 같이 쓴다.
   - `audio/*.wav` + `main.tscn`의 `Audio` 노드: 효과음 6종과 배경음악. 볼륨은 각 AudioStreamPlayer의 `volume_db`로 조절한다. 재생 기록은 `main.sound_log`에 남는다(테스트용).
@@ -105,3 +108,8 @@
 - 실험하려고 넣은 설정(테스트 시작 시 음소거)이 다른 테스트를 깨뜨렸다. 실험이 실패하면 넣은 설정을 바로 되돌린다.
 - 충돌 콜백(area_entered) 안에서 Area2D를 `add_child`하면 "flushing queries" 오류가 난다. 충돌 중에 생길 수 있는 노드(아이템 등)는 `add_child.call_deferred`로 추가한다. `take_hit()`을 직접 부르는 테스트로는 못 잡고, 실제 총알로 잡는 봇·테스트에서 드러났다. 실제 입력·충돌 경로로도 테스트한다.
 - 같은 문제를 고칠 때는 비슷한 다른 곳도 같이 고친다(오디오 종료 경고를 run.ps1만 고치고 run_bench.ps1은 빼먹어서 "회귀 실패"로 잘못 기록됐었다).
+- 검사 결과를 판정하려고 같은 실행을 한 번 더 돌리지 않는다. 결과가 실행마다 달라 판정이 흔들리고, 기록(봇 로그)이 두 번 쌓인다. 필요한 정보(`--verbose`)는 첫 실행에서 같이 받는다.
+- `.ps1`(한글 출력)은 Bash에서 `powershell.exe`로 부르지 말고 PowerShell 도구로 직접 돌린다. Bash를 거치면 한글이 깨져서 `PERF_LOG.md`에 깨진 글자가 기록됐다.
+- 깨진 기록을 고칠 때 `perl -pi … /g`처럼 파일 전체를 한꺼번에 바꾸지 않는다. 멀쩡하던 옛 항목까지 망가뜨렸다. 커밋된 상태로 되돌린 뒤 새 항목만 다시 쓴다.
+- Codex 텍스트 결과: 전체 폭 도안 + Claude 검사(`sprite_check.gd`) 방식으로 바꾸니 1회차 10장 중 9장이 검사를 통과했다(절반 도안 방식은 거의 실패). 큰 그림(행성·은하)은 수식 코드로 받으면 1회에 통과했다. 그래도 검사 통과 ≠ 의도대로 그림이므로(W·S 상징이 비슷했음) 확대해서 눈으로 본다.
+- GDScript `const`는 다른 `const`(팔레트 등)를 넣은 딕셔너리를 값으로 가질 수 없다("constant expression이 아님"). 그럴 때는 `var`로 쓴다.

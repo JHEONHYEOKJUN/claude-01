@@ -15,6 +15,7 @@ func _run() -> void:
 	await _test_move_unlock()
 	await _test_powerups()
 	await _test_drops()
+	await _test_art()
 	await _test_hud()
 	await _test_unlock_order()
 	await _test_cleanup()
@@ -290,15 +291,20 @@ func _test_powerups() -> void:
 	for b in main.player_bullets.get_children():
 		spread_x.append(signf(b.velocity.x))
 	check(spread_x.has(-1.0) and spread_x.has(1.0), "[P1] 5갈래는 좌우로 퍼짐")
-	for i in 3:
-		await _pickup(main, "R")
-	check(p.rate_level == 3 and is_equal_approx(p.fire_interval(), 1.0 / 15.0), "[P1] 연사 3단계 = 초당 15발")
-	check(main.cells_filled(main.rate_cells) == 3, "[P1] RATE 칸 3개")
+	# 연사는 초당 10발 고정: 1초(60프레임) 동안 누르고 있으면 10번 쏜다.
+	await wait_frames(10)
+	var shots_before: int = main.sound_log.count("Shoot")
+	Input.action_press("fire")
+	await wait_frames(60)
+	Input.action_release("fire")
+	var volleys: int = main.sound_log.count("Shoot") - shots_before
+	check(volleys >= 9 and volleys <= 11 and is_equal_approx(p.fire_interval(), 0.1), "[P1] 연사 초당 10발 고정 (1초에 %d번)" % volleys)
+	check(not main.DROP_WEIGHT.has("R") and p.apply_powerup("R") == "unknown", "[P1] 연사 아이템(R) 없음")
 
 	p.god_mode = false
 	spawn_enemy_bullet(main, p.position - Vector2(0, 40), Vector2(0, 400))
 	await wait_frames(20)
-	check(p.hp == 2 and p.shot_level == 2 and p.rate_level == 2, "[P1] 맞으면 체력 -1, 탄·연사 각각 1단계↓")
+	check(p.hp == 2 and p.shot_level == 2, "[P1] 맞으면 체력 -1, 탄 갈래 1단계↓")
 	check(main.cells_filled(main.hp_cells) == 2 and main.cells_filled(main.shot_cells) == 2, "[P1] 칸 표시도 같이 줄어듦")
 	await _pickup(main, "H")
 	check(p.hp == 3, "[P1] 체력 회복")
@@ -316,25 +322,83 @@ func _test_powerups() -> void:
 	await _free(main)
 
 
+## 금색 적(아이템을 가진 적): 나올 때 정해지고, 금색으로 보이고, 금색만 떨군다.
 func _test_drops() -> void:
 	var main := _fresh()
 	await wait_frames(1)
-	var counts := {}
-	for row in [["A", 200], ["C", 60]]:
-		var before: int = main.powerups.get_child_count()
-		for i in row[1]:
-			var e: Node = main._spawn_enemy(row[0], "straight" if row[0] == "A" else "turret")
+	for row in [["A", "straight", 200, 8, 35], ["C", "turret", 60, 30, 55]]:
+		var carriers := []
+		var normals := []
+		for i in row[2]:
+			var e: Node = main._spawn_enemy(row[0], row[1])
 			e.fire_cd = 999.0
+			(carriers if e.carrier else normals).append(e)
+		check(carriers.size() >= row[3] and carriers.size() <= row[4], "[P1] %s형 금색 비율 (%d마리 중 %d)" % [row[0], row[2], carriers.size()])
+		var gold_look := true
+		for e in carriers:
+			var v: Sprite2D = e.get_node("Visual")
+			if not (v.texture.resource_path.ends_with("_gold.png") or v.self_modulate == main.GOLD_TINT):
+				gold_look = false
+		for e in normals:
+			var v: Sprite2D = e.get_node("Visual")
+			if v.texture.resource_path.ends_with("_gold.png") or v.self_modulate != Color.WHITE:
+				gold_look = false
+		check(gold_look, "[P1] %s형: 금색 적만 금색으로 보임" % row[0])
+		var before: int = main.powerups.get_child_count()
+		for e in normals:
 			for h in e.max_hp:
 				e.take_hit()
 		await wait_frames(1)  # 아이템은 다음 순간에 추가된다(call_deferred)
-		counts[row[0]] = main.powerups.get_child_count() - before
-	check(counts["A"] >= 8 and counts["A"] <= 35, "[P1] A형 드롭 약 10%% (200마리 중 %d)" % counts["A"])
-	check(counts["C"] >= 30 and counts["C"] <= 55, "[P1] C형 드롭 약 70%% (60마리 중 %d)" % counts["C"])
+		check(main.powerups.get_child_count() == before, "[P1] %s형: 보통 색 적은 안 떨굼" % row[0])
+		for e in carriers:
+			for h in e.max_hp:
+				e.take_hit()
+		await wait_frames(1)
+		check(main.powerups.get_child_count() - before == carriers.size(), "[P1] %s형: 금색 적은 반드시 떨굼 (%d개)" % [row[0], main.powerups.get_child_count() - before])
 	var kinds := {}
 	for p in main.powerups.get_children():
 		kinds[p.kind] = true
-	check(kinds.size() == 4, "[P1] 아이템 4종 모두 나옴 %s" % str(kinds.keys()))
+	var got := kinds.keys()
+	got.sort()
+	check(got == ["H", "S", "W"], "[P1] 아이템은 W·H·S 3종 %s" % str(got))
+	await _free(main)
+
+
+## 움직임마다 다른 그림, 아이템 그림, 배경 행성·은하
+func _test_art() -> void:
+	var main := _fresh()
+	await wait_frames(1)
+	var seen := {}
+	for key in main.ENEMY_LOOKS:
+		var kind: String = key.split(":")[0]
+		var move: String = key.split(":")[1]
+		var e: Node = main._spawn_enemy(kind, move)
+		var v: Sprite2D = e.get_node("Visual")
+		var want: String = "res://art/sprites/enemies/%s%s.png" % [main.ENEMY_LOOKS[key], "_gold" if e.carrier else ""]
+		if ResourceLoader.exists(want):
+			check(v.texture.resource_path == want, "[P1] %s 그림 연결" % key)
+		else:
+			print("WARN 그림 없음: ", want)
+		seen[v.texture.resource_path.replace("_gold", "")] = true
+	check(seen.size() == main.ENEMY_LOOKS.size(), "[P1] 움직임 %d종이 모두 다른 그림 (%d종)" % [main.ENEMY_LOOKS.size(), seen.size()])
+	for k in ["W", "H", "S"]:
+		var it: Node = main.spawn_powerup(Vector2(100, 100), k)
+		await wait_frames(1)
+		var has_icon := ResourceLoader.exists("res://art/sprites/items/item_%s.png" % k.to_lower())
+		check(not has_icon or (it.get_node("Icon").visible and not it.get_node("Letter").visible), "[P1] 아이템 %s 그림 표시" % k)
+	var deep: Node = main.get_node("DeepSpace")
+	check(deep.textures.size() == 3, "[P1] 배경 행성·은하 그림 3종 (%d)" % deep.textures.size())
+	var used := {}
+	for i in 3:
+		var t: Sprite2D = deep.spawn()
+		used[t.texture.resource_path] = true
+		t.queue_free()
+	check(used.size() == 3, "[P1] 행성·은하 3종이 돌아가며 나옴 (%d종)" % used.size())
+	var s: Sprite2D = deep.spawn()
+	var y0: float = s.position.y
+	await wait_frames(60)
+	var moved: float = s.position.y - y0
+	check(moved > 8.0 and moved < 16.0, "[P1] 행성·은하는 별보다 느리게 내려감 (1초에 %.1f px)" % moved)
 	await _free(main)
 
 
@@ -351,6 +415,7 @@ func _test_hud() -> void:
 		if c is CPUParticles2D and c.emitting:
 			layers += 1
 	check(layers == 3, "[P1] 별 배경 3겹")
+	check(not main.has_node("HUD/PowerPanel/RateRow"), "[P1] RATE 칸 없음")
 	await _free(main)
 
 

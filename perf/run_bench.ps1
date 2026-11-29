@@ -21,15 +21,16 @@ $git = (Get-Command git -ErrorAction SilentlyContinue).Source
 if (-not $git -and (Test-Path 'C:\Program Files\Git\cmd\git.exe')) { $git = 'C:\Program Files\Git\cmd\git.exe' }
 
 function Invoke-Godot([string[]]$GodotArgs) {
-  $out = & $godot @GodotArgs 2>&1 | ForEach-Object { "$_" }
+  # tests/run.ps1과 같은 규칙: 헤드리스는 --verbose로 한 번만 돌리고, 종료 시 남은 자원이 전부 res://audio/일 때만 무시한다.
+  $headless = $GodotArgs -contains '--headless'
+  $runArgs = $GodotArgs
+  if ($headless) { $runArgs = @('--verbose') + $GodotArgs }
+  $out = & $godot @runArgs 2>&1 | ForEach-Object { "$_" }
   $code = $LASTEXITCODE
   $errors = @($out | Where-Object { $_ -match 'SCRIPT ERROR|Parse Error|^ERROR:' })
-  # tests/run.ps1과 같은 규칙: 헤드리스 오디오 종료 경고는, 남은 자원이 전부 res://audio/일 때만 무시한다.
   $exitLeak = @($errors | Where-Object { $_ -match 'resources still in use at exit' })
-  if ($exitLeak.Count -gt 0 -and $exitLeak.Count -eq $errors.Count -and ($GodotArgs -contains '--headless')) {
-    $vArgs = @('--verbose') + @($GodotArgs | Where-Object { $_ -ne '--update-baseline' })
-    $verbose = & $godot @vArgs 2>&1 | ForEach-Object { "$_" }
-    $leaked = @($verbose | Where-Object { $_ -match '^Resource still in use: ' })
+  if ($headless -and $exitLeak.Count -gt 0 -and $exitLeak.Count -eq $errors.Count) {
+    $leaked = @($out | Where-Object { $_ -match '^Resource still in use: ' })
     if ($leaked.Count -gt 0 -and @($leaked | Where-Object { $_ -notmatch 'res://audio/' }).Count -eq 0) { $errors = @() }
   }
   return @{ Code = $code; Out = $out; Errors = $errors }

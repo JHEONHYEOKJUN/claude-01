@@ -92,19 +92,22 @@ $failed = @()
 foreach ($stageName in $selected) {
   foreach ($script in $Suites[$stageName]) {
     Write-Host "`n== [$stageName] $script" -ForegroundColor Cyan
-    $out = & $godot --headless --path $root --fixed-fps 60 --script $script 2>&1 | ForEach-Object { "$_" }
+    # --verbose로 한 번만 돌린다. 종료 시 남은 자원 목록이 같은 출력에 나오므로 다시 돌릴 필요가 없다.
+    # (예전에는 경고가 나오면 다시 돌렸는데, 남는 자원이 실행마다 달라 판정이 흔들렸고 봇 기록도 두 번 쌓였다.)
+    $out = & $godot --headless --verbose --path $root --fixed-fps 60 --script $script 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $errors = @($out | Where-Object { $_ -match 'SCRIPT ERROR|Parse Error|^ERROR:' })
     # 헤드리스(더미 오디오)에서는 재생했던 소리가 종료 시 "still in use"로 남는다(창 모드에서는 안 남음).
-    # 이 줄이 나오면 --verbose로 다시 돌려, 남은 자원이 전부 res://audio/ 일 때만 경고로 낮춘다.
+    # 남은 자원이 전부 res://audio/ 일 때만 경고로 낮춘다. 다른 자원이 하나라도 남으면 실패로 보고 목록을 보여 준다.
     $exitLeak = @($errors | Where-Object { $_ -match 'resources still in use at exit' })
     if ($exitLeak.Count -gt 0 -and $exitLeak.Count -eq $errors.Count) {
-      $verbose = & $godot --headless --verbose --path $root --fixed-fps 60 --script $script 2>&1 | ForEach-Object { "$_" }
-      $leaked = @($verbose | Where-Object { $_ -match '^Resource still in use: ' })
+      $leaked = @($out | Where-Object { $_ -match '^Resource still in use: ' })
       $nonAudio = @($leaked | Where-Object { $_ -notmatch '^Resource still in use: res://audio/' })
       if ($leaked.Count -gt 0 -and $nonAudio.Count -eq 0) {
         Write-Host "  WARN 헤드리스 오디오 종료 경고 무시: $($leaked.Count)개, 모두 res://audio/" -ForegroundColor Yellow
         $errors = @()
+      } else {
+        $nonAudio | Select-Object -First 10 | ForEach-Object { Write-Host "    남은 자원: $_" -ForegroundColor Red }
       }
     }
     $out | Where-Object { $_ -match '^(PASS|FAIL|BOT|WARN|RESULT)' } | ForEach-Object {

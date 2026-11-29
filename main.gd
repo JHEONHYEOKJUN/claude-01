@@ -35,14 +35,21 @@ const FORMATION_EVERY := 15.0
 const FORMATION_SIZE := 5
 const FORMATION_GAP := 0.35
 ## 파워업
-const DROP_CHANCE := {"A": 0.10, "B": 0.25, "C": 0.70}
-const DROP_WEIGHT := {"W": 35, "R": 35, "H": 15, "S": 15}
+## 적이 나올 때 아이템을 가질 확률. 가진 적(carrier)은 금색으로 보이고 잡으면 반드시 떨군다.
+const CARRIER_CHANCE := {"A": 0.10, "B": 0.25, "C": 0.70}
+const DROP_WEIGHT := {"W": 50, "H": 25, "S": 25}
+## 종류:움직임 → 적 그림 이름(res://art/sprites/enemies/<이름>.png, 금색은 <이름>_gold.png)
+const ENEMY_LOOKS := {
+	"A:straight": "a_straight", "A:sway": "a_sway", "A:side": "a_side", "A:path": "a_path",
+	"B:aimed": "b_aimed", "B:dive": "b_dive", "C:turret": "c_turret",
+}
+## 금색 그림이 아직 없을 때 대신 쓰는 금색 물들이기
+const GOLD_TINT := Color(1.7, 1.35, 0.45)
 const PICKUP_SCORE := 50
 const FULL_HEAL_SCORE := 200
 ## 칸 색
 const HP_ON := Color(1.0, 0.35, 0.4)
 const SHOT_ON := Color(0.35, 1.0, 0.5)
-const RATE_ON := Color(0.4, 0.7, 1.0)
 const CELL_OFF := Color(1, 1, 1, 0.15)
 
 @onready var player: Area2D = $Player
@@ -57,7 +64,6 @@ const CELL_OFF := Color(1, 1, 1, 0.15)
 @onready var time_label: Label = $HUD/TimeLabel
 @onready var hp_cells: Container = $HUD/HPRow/Cells
 @onready var shot_cells: Container = $HUD/PowerPanel/ShotRow/Cells
-@onready var rate_cells: Container = $HUD/PowerPanel/RateRow/Cells
 @onready var game_over_panel: Control = $HUD/GameOverPanel
 @onready var hint_label: Label = $HUD/GameOverPanel/Center/VBox/Hint
 @onready var mute_label: Label = $HUD/MuteLabel
@@ -204,6 +210,8 @@ func _spawn_enemy(kind: String = "", move: String = "") -> Node:
 	var e: Node = ENEMY_SCENES[kind].instantiate()
 	e.move = MOVE_ENUM[move]
 	e.setup(rng, player)
+	e.carrier = rng.randf() < CARRIER_CHANCE[kind]
+	_apply_look(e, kind, move)
 	var view := get_viewport_rect().size
 	match move:
 		"side":
@@ -219,6 +227,27 @@ func _spawn_enemy(kind: String = "", move: String = "") -> Node:
 	e.died.connect(_on_enemy_died)
 	enemies.add_child(e)
 	return e
+
+
+var _look_cache := {}
+
+
+## 움직임별 그림(금색 적은 금색 그림)을 입힌다. 그림이 없으면 씬 기본 그림을 쓰고, 금색은 물들인다.
+func _apply_look(e: Node, kind: String, move: String) -> void:
+	var look: String = ENEMY_LOOKS.get("%s:%s" % [kind, move], "")
+	var tex: Texture2D = null
+	if look != "":
+		tex = _load_look(look + ("_gold" if e.carrier else ""))
+	e.set_look(tex)
+	if e.carrier and tex == null:
+		(e.get_node("Visual") as CanvasItem).self_modulate = GOLD_TINT
+
+
+func _load_look(look_name: String) -> Texture2D:
+	if not _look_cache.has(look_name):
+		var path := "res://art/sprites/enemies/%s.png" % look_name
+		_look_cache[look_name] = load(path) if ResourceLoader.exists(path) else null
+	return _look_cache[look_name]
 
 
 func _update_formations() -> void:
@@ -266,16 +295,16 @@ func _on_enemy_died(enemy: Node, points: int) -> void:
 	score += points
 	kills += 1
 	play_sfx("Explosion")
-	# 편대를 전부 잡으면 아이템 확정, 아니면 종류별 확률
-	var guaranteed := false
+	# 금색 적(carrier)은 반드시 떨군다. 편대를 전부 잡아도 하나 더 준다.
+	var drops := 1 if enemy.carrier else 0
 	var g: int = enemy.formation_group
 	if g != 0 and formations.has(g):
 		formations[g] += 1
 		if formations[g] >= FORMATION_SIZE:
-			guaranteed = true
+			drops += 1
 			formations.erase(g)
-	if guaranteed or rng.randf() < DROP_CHANCE[enemy.kind]:
-		spawn_powerup(enemy.global_position)
+	for i in drops:
+		spawn_powerup(enemy.global_position + Vector2(i * 30.0, 0))
 	_update_hud()
 
 
@@ -345,7 +374,6 @@ func _update_hud() -> void:
 	time_label.text = time_text()
 	_set_cells(hp_cells, maxi(player.hp, 0), HP_ON)
 	_set_cells(shot_cells, player.shot_level, SHOT_ON)
-	_set_cells(rate_cells, player.rate_level, RATE_ON)
 
 
 func _set_cells(box: Container, filled: int, on: Color) -> void:

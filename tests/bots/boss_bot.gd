@@ -11,7 +11,7 @@ const ENCOUNTERS := [
 	{"name": "shooter_survival", "scene": "res://main.tscn", "goal_seconds": 60.0, "seeds": [11, 22, 33]},
 ]
 const LOG_PATH := "res://tests/results/bot_log.csv"
-const LOG_HEADER := "date,encounter,seed,result,time_s,hp_lost,max_hp,kills,pickups,shot_lv,rate_lv"
+const LOG_HEADER := "date,encounter,seed,result,time_s,hp_lost,max_hp,kills,pickups,shot_lv"
 const PLAYER_RADIUS := 14.0
 const LOOK_TIMES := [0.08, 0.16, 0.25, 0.35, 0.5]
 const DIRS := [
@@ -26,13 +26,13 @@ func _run() -> void:
 	for enc in ENCOUNTERS:
 		for seed_value in enc.seeds:
 			var r := await _fight(enc, seed_value)
-			rows.append("%s,%s,%d,%s,%.2f,%d,%d,%d,%d,%d,%d" % [
+			rows.append("%s,%s,%d,%s,%.2f,%d,%d,%d,%d,%d" % [
 				Time.get_datetime_string_from_system(), enc.name, seed_value,
 				"cleared" if r.cleared else "failed", r.time, r.hp_lost, r.max_hp, r.kills,
-				r.pickups, r.shot_lv, r.rate_lv])
-			print("BOT %s seed=%d -> %s  시간 %.2fs  잃은 체력 %d/%d  처치 %d  아이템 %d  끝 단계 SHOT %d RATE %d" % [
+				r.pickups, r.shot_lv])
+			print("BOT %s seed=%d -> %s  시간 %.2fs  잃은 체력 %d/%d  처치 %d  아이템 %d  끝 단계 SHOT %d" % [
 				enc.name, seed_value, "클리어" if r.cleared else "실패", r.time, r.hp_lost, r.max_hp, r.kills,
-				r.pickups, r.shot_lv, r.rate_lv])
+				r.pickups, r.shot_lv])
 			if not r.cleared:
 				cleared_all = false
 	_append_log(rows)
@@ -56,7 +56,7 @@ func _fight(enc: Dictionary, seed_value: int) -> Dictionary:
 		"cleared": not main.game_over, "time": main.elapsed,
 		"hp_lost": main.player.max_hp - maxi(main.player.hp, 0), "max_hp": main.player.max_hp,
 		"kills": main.kills, "pickups": main.pickups,
-		"shot_lv": main.player.shot_level, "rate_lv": main.player.rate_level,
+		"shot_lv": main.player.shot_level,
 	}
 	InputSetup.release_all()
 	main.queue_free()
