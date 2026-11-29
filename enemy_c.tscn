@@ -1,6 +1,7 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://enemy.gd" id="1_enemy"]
+[ext_resource type="Texture2D" path="res://art/sprites/enemy_c.png" id="2_tex"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_c"]
 size = Vector2(50, 26)
@@ -23,13 +24,10 @@ strafe_speed = 120.0
 stay_time = 8.0
 spread_deg = 15.0
 
-[node name="Visual" type="ColorRect" parent="."]
-offset_left = -28.0
-offset_top = -16.0
-offset_right = 28.0
-offset_bottom = 16.0
-mouse_filter = 2
-color = Color(0.65, 0.35, 0.95, 1)
+[node name="Visual" type="Sprite2D" parent="."]
+texture_filter = 1
+scale = Vector2(2, 2)
+texture = ExtResource("2_tex")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("RectangleShape2D_c")
