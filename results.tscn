@@ -1,0 +1,173 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://results.gd" id="1_results"]
+[ext_resource type="Theme" path="res://ui_theme.tres" id="2_theme"]
+[ext_resource type="PackedScene" path="res://record_table.tscn" id="3_table"]
+
+[node name="Results" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_results")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.7)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="HBox" type="HBoxContainer" parent="Center"]
+layout_mode = 2
+theme_override_constants/separation = 56
+
+[node name="Left" type="VBoxContainer" parent="Center/HBox"]
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="Center/HBox/Left"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.45, 0.5, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.05, 0.2, 1)
+theme_override_constants/outline_size = 10
+theme_override_font_sizes/font_size = 60
+text = "GAME OVER"
+horizontal_alignment = 1
+
+[node name="Summary" type="GridContainer" parent="Center/HBox/Left"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 40
+columns = 2
+
+[node name="ScoreK" type="Label" parent="Center/HBox/Left/Summary"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.7, 0.9, 1)
+text = "SCORE"
+
+[node name="Score" type="Label" parent="Center/HBox/Left/Summary"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "0"
+horizontal_alignment = 2
+
+[node name="StageK" type="Label" parent="Center/HBox/Left/Summary"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.7, 0.9, 1)
+text = "STAGE"
+
+[node name="Stage" type="Label" parent="Center/HBox/Left/Summary"]
+layout_mode = 2
+text = "ST 1"
+horizontal_alignment = 2
+
+[node name="KillsK" type="Label" parent="Center/HBox/Left/Summary"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.7, 0.9, 1)
+text = "KILLS"
+
+[node name="Kills" type="Label" parent="Center/HBox/Left/Summary"]
+layout_mode = 2
+text = "0"
+horizontal_alignment = 2
+
+[node name="TimeK" type="Label" parent="Center/HBox/Left/Summary"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.7, 0.9, 1)
+text = "TIME"
+
+[node name="Time" type="Label" parent="Center/HBox/Left/Summary"]
+layout_mode = 2
+text = "00:00"
+horizontal_alignment = 2
+
+[node name="Entry" type="VBoxContainer" parent="Center/HBox/Left"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Prompt" type="Label" parent="Center/HBox/Left/Entry"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.35, 1)
+theme_override_font_sizes/font_size = 30
+text = "NEW RECORD!  RANK 1"
+horizontal_alignment = 1
+
+[node name="Ask" type="Label" parent="Center/HBox/Left/Entry"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "ENTER YOUR INITIALS"
+horizontal_alignment = 1
+
+[node name="Letters" type="HBoxContainer" parent="Center/HBox/Left/Entry"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="L1" type="Label" parent="Center/HBox/Left/Entry/Letters"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 56
+text = "A"
+horizontal_alignment = 1
+
+[node name="L2" type="Label" parent="Center/HBox/Left/Entry/Letters"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 56
+text = "A"
+horizontal_alignment = 1
+
+[node name="L3" type="Label" parent="Center/HBox/Left/Entry/Letters"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 56
+text = "A"
+horizontal_alignment = 1
+
+[node name="Help" type="Label" parent="Center/HBox/Left/Entry"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.5)
+theme_override_font_sizes/font_size = 16
+text = "UP/DOWN: LETTER    LEFT/RIGHT: MOVE    ENTER: OK"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="Center/HBox/Left"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.85)
+theme_override_font_sizes/font_size = 22
+text = "PRESS ENTER"
+horizontal_alignment = 1
+
+[node name="Right" type="PanelContainer" parent="Center/HBox"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Center/HBox/Right"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Center/HBox/Right/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.35, 1)
+theme_override_font_sizes/font_size = 30
+text = "HIGH SCORES"
+horizontal_alignment = 1
+
+[node name="Table" parent="Center/HBox/Right/VBox" instance=ExtResource("3_table")]
+layout_mode = 2

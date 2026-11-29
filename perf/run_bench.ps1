@@ -33,6 +33,10 @@ function Invoke-Godot([string[]]$GodotArgs) {
     $leaked = @($out | Where-Object { $_ -match '^Resource still in use: ' })
     if ($leaked.Count -gt 0 -and @($leaked | Where-Object { $_ -notmatch 'res://audio/' }).Count -eq 0) { $errors = @() }
   }
+  # 소리 재생 객체(AudioStream*)가 아닌 것이 "Leaked instance"로 남으면 실패(tests/run.ps1과 같은 규칙)
+  if ($headless) {
+    $errors += @($out | Where-Object { $_ -match '^Leaked instance: ' -and $_ -notmatch '^Leaked instance: AudioStream' })
+  }
   return @{ Code = $code; Out = $out; Errors = $errors }
 }
 

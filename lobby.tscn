@@ -1,0 +1,117 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://lobby.gd" id="1_lobby"]
+[ext_resource type="Theme" path="res://ui_theme.tres" id="2_theme"]
+[ext_resource type="PackedScene" path="res://record_table.tscn" id="3_table"]
+
+[node name="Lobby" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_lobby")
+
+[node name="Menu" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="Menu"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Menu/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.92, 1, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.05, 0.2, 1)
+theme_override_constants/outline_size = 12
+theme_override_font_sizes/font_size = 84
+text = "SKY DODGE"
+horizontal_alignment = 1
+
+[node name="Best" type="Label" parent="Menu/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.35, 1)
+text = "BEST  0"
+horizontal_alignment = 1
+
+[node name="Space" type="Control" parent="Menu/VBox"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+
+[node name="Start" type="Button" parent="Menu/VBox"]
+custom_minimum_size = Vector2(320, 56)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "START"
+
+[node name="Records" type="Button" parent="Menu/VBox"]
+custom_minimum_size = Vector2(320, 56)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "RECORDS"
+
+[node name="Settings" type="Button" parent="Menu/VBox"]
+custom_minimum_size = Vector2(320, 56)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "SETTINGS"
+
+[node name="Quit" type="Button" parent="Menu/VBox"]
+custom_minimum_size = Vector2(320, 56)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "QUIT"
+
+[node name="Space2" type="Control" parent="Menu/VBox"]
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+
+[node name="Hint" type="Label" parent="Menu/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.5)
+theme_override_font_sizes/font_size = 18
+text = "UP / DOWN: SELECT      ENTER: OK"
+horizontal_alignment = 1
+
+[node name="RecordsPanel" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="RecordsPanel"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="RecordsPanel/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="RecordsPanel/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.35, 1)
+theme_override_font_sizes/font_size = 36
+text = "RECORDS"
+horizontal_alignment = 1
+
+[node name="Table" parent="RecordsPanel/Panel/VBox" instance=ExtResource("3_table")]
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="Back" type="Button" parent="RecordsPanel/Panel/VBox"]
+custom_minimum_size = Vector2(220, 50)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"

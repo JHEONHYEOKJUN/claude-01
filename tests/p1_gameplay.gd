@@ -26,6 +26,8 @@ func _run() -> void:
 	await _test_subweapon()
 	await _test_boss_backdrop_and_flash()
 	await _test_orbit_and_boss_bgm()
+	await _test_records()
+	await _test_menus()
 	finish()
 
 
@@ -833,9 +835,12 @@ func _test_sounds() -> void:
 	check(main.game_over, "[P1] (준비) 게임 오버 도달")
 	check(log.count("PlayerHit") == 2, "[P1] 마지막 피격은 피격음 대신 게임오버음 (PlayerHit %d번)" % log.count("PlayerHit"))
 	check(log.has("GameOver") and log.has("BGM_STOP"), "[P1] 게임 오버 시 게임오버음 + 배경음악 정지")
-	check(log.find("Restart") == -1, "[P1] 첫 시작에는 재시작음 없음")
-	main._reset()
-	check(log.has("Restart") and log.count("BGM") == 2, "[P1] 재시작하면 재시작음 + 배경음악 다시")
+	check(log.find("Restart") == -1, "[P1] 로비 없이 바로 시작(테스트)할 때는 시작음 없음")
+	main.show_lobby()
+	check(log.count("BGM") == 2, "[P1] 로비에서 배경음악")
+	main.start_game()
+	check(log.has("Restart") and log.count("BGM") == 3, "[P1] 로비에서 START → 시작음 + 배경음악 다시")
+	check(main.bgm.bus == &"Music" and main.boss_bgm.bus == &"Music" and main.audio.get_node("Shoot").bus == &"SFX", "[P1] 음악은 Music 버스, 효과음은 SFX 버스")
 
 	var before := AudioServer.is_bus_mute(0)
 	Input.action_press("mute")
@@ -850,3 +855,147 @@ func _test_sounds() -> void:
 	check(AudioServer.is_bus_mute(0) == before and not main.mute_label.visible, "[P1] M키 다시 누르면 소리 켜짐")
 	main.queue_free()
 	await wait_frames(1)
+
+
+## 순위표: 높은 순, 10위까지, 같은 점수는 먼저 낸 기록이 위, 0점 제외, 파일로 다시 읽힘, 지우기.
+func _test_records() -> void:
+	var path := "user://test_records_unit.json"
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var records_script: GDScript = load("res://records.gd")
+	var r = records_script.new(path)
+	check(r.entries.is_empty() and r.best() == 0, "[P1] 기록: 처음엔 비어 있음")
+	check(r.rank_for(0) == 0 and r.add({"name": "ZER", "score": 0}) == 0, "[P1] 기록: 0점은 남기지 않음")
+	for i in 12:
+		r.add({"name": "P%02d" % i, "score": (i + 1) * 100, "stage": 1, "kills": 0, "time": "00:00", "cleared": false})
+	check(r.entries.size() == 10 and int(r.entries[0].score) == 1200 and int(r.entries[9].score) == 300, "[P1] 기록: 10위까지, 높은 순")
+	check(r.rank_for(250) == 0 and r.rank_for(300) == 0 and r.rank_for(301) == 10, "[P1] 기록: 10위 밖 판정(같은 점수면 아래)")
+	var rank: int = r.add({"name": "TIE", "score": 800, "stage": 2, "kills": 0, "time": "00:00", "cleared": false})
+	check(rank == 6 and r.entries[4].name == "P07" and r.entries[5].name == "TIE", "[P1] 기록: 같은 점수는 먼저 낸 기록이 위")
+	var r2 = records_script.new(path)
+	check(r2.entries.size() == 10 and r2.entries[5].name == "TIE" and r2.best() == 1200, "[P1] 기록: 파일에서 다시 읽힘")
+	var prev: Array = r2.preview({"name": "NEW", "score": 5000})
+	check(prev.size() == 10 and prev[0].name == "NEW" and r2.entries[0].name == "P11", "[P1] 기록: 미리 보기는 저장하지 않음")
+	r2.clear()
+	var r3 = records_script.new(path)
+	check(r3.entries.is_empty(), "[P1] 기록: 지우면 파일도 비워짐")
+
+
+## 로비·기록 보기·설정·일시정지·결과창(이니셜, 순위 밖 YOU 줄). 실제 키 입력 경로로 누른다.
+func _test_menus() -> void:
+	var main: Node = load(MAIN_SCENE).instantiate()
+	main.fixed_seed = 77
+	use_test_files(main)
+	root.add_child(main)
+	await wait_frames(2)
+	var lob = main.lobby
+	check(main.screen == main.Screen.LOBBY and lob.visible and not main.hud.visible, "[P1] 로비로 시작, HUD 숨김")
+	check(lob.start_btn.has_focus(), "[P1] 로비: START에 초점")
+	check(not main.player.visible and main.sound_log.has("BGM"), "[P1] 로비: 우주선 숨김, 배경음악")
+	await tap("pause")
+	await wait_frames(60)
+	check(not paused and main.enemies.get_child_count() == 0 and main.score == 0.0, "[P1] 로비에서는 게임이 진행되지 않음(ESC도 무시)")
+
+	# 기록 보기
+	main.records.add({"name": "ZZZ", "score": 5000, "stage": 3, "kills": 10, "time": "01:00", "cleared": false})
+	await tap("ui_down")
+	check(lob.records_btn.has_focus(), "[P1] 로비: ↓로 RECORDS")
+	await tap("ui_accept")
+	check(lob.records_panel.visible and lob.table.row_texts(0) == PackedStringArray(["1", "ZZZ", "5000", "ST 3"]), "[P1] 기록 보기: 1위 줄 %s" % str(lob.table.row_texts(0)))
+	check(lob.table.row_texts(1)[1] == "---", "[P1] 기록 보기: 빈 순위는 ---")
+	await tap("ui_cancel")
+	check(lob.menu.visible and not lob.records_panel.visible and lob.records_btn.has_focus(), "[P1] 기록 보기: ESC로 메뉴")
+
+	# 설정(로비에서)
+	await tap("ui_down")
+	await tap("ui_accept")
+	var sm = main.settings_menu
+	check(sm.visible and not lob.visible and sm.music.has_focus(), "[P1] 설정 열림(음악 막대에 초점)")
+	await tap("ui_left")
+	await tap("ui_left")
+	var music_bus := AudioServer.get_bus_index("Music")
+	check(is_equal_approx(main.settings.music, 0.9) and absf(AudioServer.get_bus_volume_db(music_bus) - linear_to_db(0.9)) < 0.01, "[P1] 설정: ←로 음악 90%%, Music 버스에 적용 (%.2f dB)" % AudioServer.get_bus_volume_db(music_bus))
+	sm.sfx.value = 0.0
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")), "[P1] 설정: 효과음 0%면 SFX 버스 음소거")
+	sm.sfx.value = 100.0
+	check(not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")) and sm.sfx_value.text == "100%", "[P1] 설정: 효과음 100% 복구")
+	sm.clear_btn.pressed.emit()
+	check(sm.confirm.visible and sm.no_btn.has_focus(), "[P1] 설정: 기록 지우기는 한 번 더 확인(NO에 초점)")
+	await tap("ui_cancel")
+	check(not sm.confirm.visible and main.records.entries.size() == 1 and sm.visible, "[P1] 설정: 취소하면 기록 그대로")
+	sm.clear_btn.pressed.emit()
+	sm.yes_btn.pressed.emit()
+	check(main.records.entries.is_empty() and sm.status.visible, "[P1] 설정: YES면 기록 지움")
+	await tap("ui_cancel")
+	check(not sm.visible and lob.visible and lob.settings_btn.has_focus(), "[P1] 설정: ESC로 로비 복귀")
+	check(lob.best_label.text == "BEST  0", "[P1] 기록을 지우면 로비 BEST도 0")
+	var saved := ConfigFile.new()
+	check(saved.load(main.settings_path) == OK and is_equal_approx(float(saved.get_value("audio", "music", 0.0)), 0.9), "[P1] 설정 파일 저장")
+	var reread = main.GameSettings.new(main.settings_path)
+	check(is_equal_approx(reread.music, 0.9) and is_equal_approx(reread.sfx, 1.0), "[P1] 설정: 다시 읽어도 그대로")
+
+	# 시작 → 일시정지
+	lob.start_btn.grab_focus()
+	await tap("ui_accept")
+	await wait_frames(2)
+	check(main.screen == main.Screen.PLAY and main.hud.visible and main.player.visible and main.stage == 1 and not lob.visible, "[P1] START → 1스테이지")
+	main.skip_intro()
+	await wait_frames(30)
+	await tap("pause")
+	var pm = main.pause_menu
+	check(paused and pm.visible and pm.resume_btn.has_focus(), "[P1] ESC → 일시정지(RESUME에 초점)")
+	var t0: float = main.elapsed
+	await wait_frames(30)
+	check(main.elapsed == t0, "[P1] 일시정지 중에는 시간이 멈춤")
+	await tap("pause")
+	check(not paused and not pm.visible, "[P1] ESC 한 번 더 → 계속")
+	await wait_frames(5)
+	check(main.elapsed > t0, "[P1] 계속하면 다시 진행")
+	await tap("pause")
+	await tap("ui_down")
+	await tap("ui_accept")
+	check(sm.visible and paused and not pm.visible, "[P1] 일시정지 → 설정")
+	await tap("ui_cancel")
+	check(pm.visible and pm.settings_btn.has_focus() and paused, "[P1] 설정 닫으면 일시정지 메뉴로")
+
+	# 로비로 나가기 → 결과창(그때까지 점수) → 이니셜
+	await tap("ui_down")
+	await tap("ui_accept")
+	var res = main.results
+	check(not paused and res.visible and main.game_over and res.title.text == "GAME OVER", "[P1] QUIT TO LOBBY → 결과창")
+	var sc: int = main.run_info().score
+	check(sc > 0 and res.score_label.text == str(sc) and res.stage_label.text == "ST 1", "[P1] 결과창: 이번 점수·스테이지 (%d)" % sc)
+	check(res.entering and res.rank == 1, "[P1] 결과창: 1위 → 이니셜 입력")
+	check(res.table.row_texts(0)[1] == "AAA" and res.table.row_texts(0)[2] == str(sc), "[P1] 결과창: 입력 중 표에 내 자리 미리 보기")
+	await tap("ui_accept")
+	check(res.slot == 0, "[P1] 결과창: 뜨자마자 누른 키는 무시")
+	await wait_frames(int(res.INPUT_DELAY * 60) + 2)
+	await tap("ui_down")
+	check(res.initials() == ".AA", "[P1] 이니셜: ↓ 글자 뒤로(A → .)")
+	await tap("ui_right")
+	await tap("ui_up")
+	await tap("move_up")
+	check(res.initials() == ".CA" and res.slot == 1, "[P1] 이니셜: → 칸 이동, ↑·W 글자 앞으로 (%s)" % res.initials())
+	await tap("ui_left")
+	check(res.slot == 0, "[P1] 이니셜: ← 칸 이동")
+	for i in 3:
+		await tap("ui_accept")
+	check(not res.entering and main.records.entries[0].name == ".CA", "[P1] 이니셜 확정 → 저장")
+	check(res.table.highlight == res.table.rows[0] and res.hint.visible, "[P1] 결과창: 내 줄 강조 + PRESS ENTER")
+	await wait_frames(20)
+	await tap("fire")
+	check(lob.visible and not res.visible and main.screen == main.Screen.LOBBY, "[P1] 결과창 → 로비(발사 키로도)")
+	check(lob.best_label.text == "BEST  %d" % sc, "[P1] 로비 BEST에 새 기록")
+
+	# 순위 밖이면 표 아래 YOU 줄, 저장 안 함
+	for i in 10:
+		main.records.add({"name": "TOP", "score": 900000 + i, "stage": 5, "kills": 0, "time": "00:00", "cleared": true})
+	main.start_game()
+	main.skip_intro()
+	main.score = 50.0
+	main.quit_to_lobby()
+	check(not res.entering and res.table.you_row.visible, "[P1] 순위 밖: 이니셜 입력 없이 YOU 줄")
+	check(res.table.row_texts(-1) == PackedStringArray(["--", "YOU", "50", "ST 1"]), "[P1] 순위 밖: YOU 줄 %s" % str(res.table.row_texts(-1)))
+	check(res.table.row_texts(0) == PackedStringArray(["1", "TOP", "900009", "ALL"]), "[P1] 순위표 1위(다 깬 기록은 ALL)")
+	check(main.records.entries.size() == 10 and main.records.entries[9].name == "TOP", "[P1] 순위 밖 기록은 저장 안 함")
+	await _free(main)

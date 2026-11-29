@@ -110,6 +110,17 @@ foreach ($stageName in $selected) {
         $nonAudio | Select-Object -First 10 | ForEach-Object { Write-Host "    남은 자원: $_" -ForegroundColor Red }
       }
     }
+    # 같은 이유로 소리 재생 객체(AudioStream*)가 "Leaked instance"로 남을 수 있다(경고만 나오고 종료 코드는 0).
+    # 소리 객체가 아닌 것(지우지 않은 노드 등)이 하나라도 남으면 실패로 본다.
+    $leakedObj = @($out | Where-Object { $_ -match '^Leaked instance: ' })
+    if ($leakedObj.Count -gt 0) {
+      $nonAudioObj = @($leakedObj | Where-Object { $_ -notmatch '^Leaked instance: AudioStream' })
+      if ($nonAudioObj.Count -eq 0) {
+        Write-Host "  WARN 헤드리스 오디오 객체 종료 경고 무시: $($leakedObj.Count)개, 모두 AudioStream*" -ForegroundColor Yellow
+      } else {
+        $errors += $nonAudioObj
+      }
+    }
     $out | Where-Object { $_ -match '^(PASS|FAIL|BOT|WARN|RESULT)' } | ForEach-Object {
       $color = 'Gray'
       if ($_ -like 'FAIL*') { $color = 'Red' } elseif ($_ -like 'WARN*') { $color = 'Yellow' } elseif ($_ -like 'PASS*') { $color = 'Green' }

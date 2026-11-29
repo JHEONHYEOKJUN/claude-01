@@ -1,10 +1,12 @@
 extends Node2D
 ## 세로 슈팅 게임 진행: 5스테이지. 스테이지마다 60초 잡몹 → 경고 → 보스 → 클리어 → 다음 스테이지.
-## 5스테이지 보스를 잡으면 ALL CLEAR(엔딩). 게임 오버 시 죽은 스테이지 처음부터(점수 0, 탄 갈래 초기화).
-## 스테이지 사이에는 체력이 다 차고 탄 갈래는 유지된다.
-## 조작: 방향키/WASD 이동, Space/Z 발사, M 음소거. 게임 오버·엔딩 후 Enter 또는 R.
+## 5스테이지 보스를 잡으면 ALL CLEAR(엔딩). 스테이지 사이에는 체력이 다 차고 탄 갈래는 유지된다.
+## 화면 흐름(오락실식, 이어하기 없음): 로비 → 게임(ESC 일시정지) → 결과창(이니셜·순위표) → 로비.
+## 조작: 방향키/WASD 이동, Space/Z 발사, ESC 일시정지, M 음소거.
 
 const InputSetup := preload("res://input_setup.gd")
+const Records := preload("res://records.gd")
+const GameSettings := preload("res://game_settings.gd")
 const PlayerBulletScene := preload("res://player_bullet.tscn")
 const EnemyBulletScene := preload("res://enemy_bullet.tscn")
 const PowerUpScene := preload("res://powerup.tscn")
@@ -48,7 +50,6 @@ const CLEAR_TIME := 2.5
 ## 움직임 이름 → enemy.gd의 Move 값
 const MOVE_ENUM := {"straight": 0, "aimed": 0, "turret": 0, "sway": 1, "side": 2, "dive": 3, "path": 4}
 const TIME_SCORE_PER_SEC := 10.0
-const RESTART_DELAY := 0.6
 ## 편대 비행: A형 5대가 0.35초 간격으로 같은 곡선을 따라간다.
 const FORMATION_SIZE := 5
 const FORMATION_GAP := 0.35
@@ -95,9 +96,12 @@ var backdrop_speed := 1.0
 @onready var boss_bar_fill: ColorRect = $HUD/BossBar/Fill
 @onready var hp_cells: Container = $HUD/HPRow/Cells
 @onready var shot_cells: Container = $HUD/PowerPanel/ShotRow/Cells
-@onready var game_over_panel: Control = $HUD/GameOverPanel
-@onready var title_label: Label = $HUD/GameOverPanel/Center/VBox/Title
-@onready var hint_label: Label = $HUD/GameOverPanel/Center/VBox/Hint
+@onready var hud: CanvasLayer = $HUD
+## 메뉴 화면들(각자 스크립트의 함수·신호를 부르므로 타입을 적지 않는다)
+@onready var lobby = $Menus/Lobby
+@onready var results = $Menus/Results
+@onready var pause_menu = $Menus/PauseMenu
+@onready var settings_menu = $Menus/SettingsMenu
 @onready var mute_label: Label = $HUD/MuteLabel
 @onready var audio: Node = $Audio
 @onready var bgm: AudioStreamPlayer = $Audio/BGM
@@ -107,6 +111,16 @@ var backdrop_speed := 1.0
 @export var fixed_seed := 0
 ## 처음 시작할 스테이지(확인·테스트용. 게임에서는 1)
 @export var first_stage := 1
+## false면 로비 없이 바로 게임을 시작한다(테스트·봇·성능 측정용).
+@export var start_in_lobby := true
+## 순위표·설정 파일(테스트는 따로 쓴다)
+@export var records_path := "user://records.json"
+@export var settings_path := "user://settings.cfg"
+
+enum Screen { LOBBY, PLAY, RESULTS }
+var screen := Screen.LOBBY
+var records = null
+var settings = null
 
 var rng := RandomNumberGenerator.new()
 ## 효과(폭발 위치 등)용 무작위. 게임 진행용 rng와 따로 써서 효과가 게임 결과를 바꾸지 않게 한다.
@@ -130,7 +144,6 @@ var formations := {}  # group -> 처치 수
 var formation_id := 0
 ## 재생한 소리 이름 기록(테스트용). 화면 없는 실행에서도 어떤 소리가 났는지 확인할 수 있다.
 var sound_log: Array[String] = []
-var _started := false
 
 
 func _ready() -> void:
@@ -148,8 +161,20 @@ func _ready() -> void:
 	spawn_timer.timeout.connect(_spawn_enemy)
 	bgm.finished.connect(_on_bgm_finished)
 	boss_bgm.finished.connect(_on_boss_bgm_finished)
-	stage = clampi(first_stage, 1, STAGES.size())
-	_reset()
+	records = Records.new(records_path)
+	settings = GameSettings.new(settings_path)
+	settings.apply()
+	lobby.start_requested.connect(start_game)
+	lobby.settings_requested.connect(func(): open_settings(lobby))
+	results.closed.connect(show_lobby)
+	pause_menu.resume_requested.connect(resume_game)
+	pause_menu.settings_requested.connect(func(): open_settings(pause_menu))
+	pause_menu.quit_requested.connect(quit_to_lobby)
+	settings_menu.closed.connect(_on_settings_closed)
+	if start_in_lobby:
+		show_lobby()
+	else:
+		start_game(false)
 
 
 func cfg() -> Dictionary:
@@ -169,10 +194,16 @@ func _clear_field() -> void:
 	boss = null
 
 
-## 게임 오버 뒤 다시 시작: 죽은 스테이지 처음부터, 점수 0, 탄 갈래 초기화. (엔딩 뒤에는 1스테이지부터)
-func _reset() -> void:
-	if all_clear:
-		stage = 1
+## 새 판: first_stage(게임에서는 1)부터, 점수 0, 탄 갈래 0. play_sound면 시작음을 낸다.
+func start_game(play_sound: bool = true) -> void:
+	get_tree().paused = false
+	screen = Screen.PLAY
+	lobby.hide()
+	results.hide()
+	pause_menu.hide()
+	settings_menu.hide()
+	hud.show()
+	player.show()
 	all_clear = false
 	elapsed = 0.0
 	score = 0.0
@@ -180,12 +211,95 @@ func _reset() -> void:
 	pickups = 0
 	game_over = false
 	over_time = 0.0
-	game_over_panel.hide()
-	if _started:
+	best = float(records.best())
+	if play_sound:
 		play_sfx("Restart")
-	_started = true
 	_play_bgm()
-	start_stage(stage, false)
+	start_stage(first_stage, false)
+
+
+## 로비: 판을 비우고 메뉴를 띄운다. 뒤로 별·행성 배경과 배경음악이 계속 흐른다.
+func show_lobby() -> void:
+	get_tree().paused = false
+	screen = Screen.LOBBY
+	game_over = false
+	_clear_field()
+	spawn_timer.stop()
+	formation_queue.clear()
+	phase = Phase.INTRO
+	player.set_process(false)
+	player.hide()
+	hud.hide()
+	results.hide()
+	pause_menu.hide()
+	settings_menu.hide()
+	backdrop_target = 0.0
+	boss_backdrop.modulate.a = 0.0
+	best = float(records.best())
+	_play_bgm()
+	lobby.open(records)
+
+
+## 판이 끝남(죽음·엔딩·로비로 나가기): 멈추고 결과창을 띄운다. 기록은 결과창에서 이니셜을 받은 뒤 저장한다.
+func _finish_run(cleared: bool) -> void:
+	game_over = true
+	all_clear = cleared
+	over_time = 0.0
+	best = maxf(best, score)
+	spawn_timer.stop()
+	player.set_process(false)
+	for c in _containers():
+		c.process_mode = Node.PROCESS_MODE_DISABLED  # 적·보스·총알·아이템 멈춤
+	banner.hide()
+	_stop_bgm()
+	_update_hud()
+	screen = Screen.RESULTS
+	results.open(run_info(), records)
+
+
+## 이번 판 요약(결과창·기록용)
+func run_info() -> Dictionary:
+	return {"score": int(score), "stage": stage, "kills": kills, "time": time_text(), "cleared": all_clear}
+
+
+# ---------- 일시정지·설정 ----------
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") and screen == Screen.PLAY and not game_over:
+		get_viewport().set_input_as_handled()
+		pause_game()
+
+
+func pause_game() -> void:
+	get_tree().paused = true
+	pause_menu.open()
+
+
+func resume_game() -> void:
+	pause_menu.hide()
+	get_tree().paused = false
+
+
+## 일시정지 중 로비로: 그때까지 점수로 결과창(기록)을 거친다.
+func quit_to_lobby() -> void:
+	pause_menu.hide()
+	get_tree().paused = false
+	_finish_run(false)
+
+
+var _settings_from = null  ## 설정을 연 화면(로비 또는 일시정지 메뉴)
+
+
+func open_settings(from) -> void:
+	_settings_from = from
+	from.hide()
+	settings_menu.open(settings, records)
+
+
+func _on_settings_closed() -> void:
+	if _settings_from == lobby:
+		lobby.best_label.text = "BEST  %d" % records.best()  # 기록을 지웠을 수 있다
+	if is_instance_valid(_settings_from):
+		_settings_from.refocus_settings()
 
 
 ## 스테이지를 처음부터 시작한다. keep_power면 탄 갈래를 유지한다(체력은 항상 가득).
@@ -233,10 +347,8 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("mute"):
 		toggle_mute()
 	boss_backdrop.modulate.a = move_toward(boss_backdrop.modulate.a, backdrop_target, backdrop_speed * delta)
-	if game_over:
+	if screen != Screen.PLAY or game_over:
 		over_time += delta
-		if over_time > RESTART_DELAY and (Input.is_action_just_pressed("ui_accept") or Input.is_key_pressed(KEY_R)):
-			_reset()
 		return
 
 	match phase:
@@ -360,17 +472,7 @@ func _on_boss_died(b: Node, points: int) -> void:
 
 
 func _show_ending() -> void:
-	all_clear = true
-	game_over = true
-	over_time = 0.0
-	best = maxf(best, score)
-	spawn_timer.stop()
-	player.set_process(false)
-	banner.hide()
-	title_label.text = "ALL CLEAR"
-	hint_label.text = "Time %s   Score %d  (%d kills)   -   Press Enter or R to play again" % [time_text(), int(score), kills]
-	game_over_panel.show()
-	_stop_bgm()
+	_finish_run(true)
 
 
 func _show_banner(text: String) -> void:
@@ -603,20 +705,8 @@ func spawn_explosion(pos: Vector2, size_scale: float = 2.0, delay: float = 0.0) 
 func _on_player_died() -> void:
 	if game_over:
 		return
-	game_over = true
-	over_time = 0.0
-	best = maxf(best, score)
-	spawn_timer.stop()
-	player.set_process(false)
-	for c in _containers():
-		c.process_mode = Node.PROCESS_MODE_DISABLED  # 적·보스·총알·아이템 멈춤
-	banner.hide()
-	title_label.text = "GAME OVER"
-	hint_label.text = "Stage %d   Score %d  (%d kills)   -   Press Enter or R to retry stage %d" % [stage, int(score), kills, stage]
-	game_over_panel.show()
-	_stop_bgm()
+	_finish_run(false)
 	play_sfx("GameOver")
-	_update_hud()
 
 
 # ---------- 화면 표시 ----------

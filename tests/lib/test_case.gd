@@ -57,12 +57,41 @@ func finish() -> void:
 func make_main(seed_value: int = 1234, invincible: bool = false, skip_intro: bool = true) -> Node:
 	var main: Node = load(MAIN_SCENE).instantiate()
 	main.fixed_seed = seed_value
+	use_test_files(main)
+	main.start_in_lobby = false
 	root.add_child(main)
 	if invincible:
 		main.player.god_mode = true
 	if skip_intro:
 		main.skip_intro()
 	return main
+
+
+## 테스트용 순위표·설정 파일(실제 기록을 건드리지 않게, 매번 빈 파일에서 시작)
+const TEST_RECORDS := "user://test_records.json"
+const TEST_SETTINGS := "user://test_settings.cfg"
+
+
+func use_test_files(main: Node) -> void:
+	for f in [TEST_RECORDS, TEST_SETTINGS]:
+		if FileAccess.file_exists(f):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	main.records_path = TEST_RECORDS
+	main.settings_path = TEST_SETTINGS
+
+
+## 키 입력 하나를 실제 입력 경로로 보낸다(눌렀다 뗌). 메뉴·결과창 테스트용.
+func tap(action: String) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await process_frame
+	var up := InputEventAction.new()
+	up.action = action
+	up.pressed = false
+	Input.parse_input_event(up)
+	await process_frame
 
 
 func wait_frames(n: int) -> void:

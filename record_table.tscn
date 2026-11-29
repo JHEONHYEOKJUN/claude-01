@@ -1,0 +1,67 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://record_table.gd" id="1_table"]
+[ext_resource type="PackedScene" path="res://record_row.tscn" id="2_row"]
+
+[node name="RecordTable" type="VBoxContainer"]
+theme_override_constants/separation = 2
+script = ExtResource("1_table")
+
+[node name="Header" parent="." instance=ExtResource("2_row")]
+modulate = Color(0.6, 0.7, 0.9, 1)
+layout_mode = 2
+
+[node name="Rank" parent="Header" index="0"]
+text = "RANK"
+
+[node name="Name" parent="Header" index="1"]
+text = "NAME"
+
+[node name="Score" parent="Header" index="2"]
+text = "SCORE"
+
+[node name="Stage" parent="Header" index="3"]
+text = "STAGE"
+
+[node name="Rows" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="R1" parent="Rows" instance=ExtResource("2_row")]
+layout_mode = 2
+
+[node name="R2" parent="Rows" instance=ExtResource("2_row")]
+layout_mode = 2
+
+[node name="R3" parent="Rows" instance=ExtResource("2_row")]
+layout_mode = 2
+
+[node name="R4" parent="Rows" instance=ExtResource("2_row")]
+layout_mode = 2
+
+[node name="R5" parent="Rows" instance=ExtResource("2_row")]
+layout_mode = 2
+
+[node name="R6" parent="Rows" instance=ExtResource("2_row")]
+layout_mode = 2
+
+[node name="R7" parent="Rows" instance=ExtResource("2_row")]
+layout_mode = 2
+
+[node name="R8" parent="Rows" instance=ExtResource("2_row")]
+layout_mode = 2
+
+[node name="R9" parent="Rows" instance=ExtResource("2_row")]
+layout_mode = 2
+
+[node name="R10" parent="Rows" instance=ExtResource("2_row")]
+layout_mode = 2
+
+[node name="Gap" type="Control" parent="."]
+visible = false
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+
+[node name="You" parent="." instance=ExtResource("2_row")]
+visible = false
+layout_mode = 2

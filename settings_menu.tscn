@@ -1,0 +1,198 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://settings_menu.gd" id="1_settings"]
+[ext_resource type="Theme" path="res://ui_theme.tres" id="2_theme"]
+
+[node name="SettingsMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_settings")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.45)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.35, 1)
+theme_override_font_sizes/font_size = 36
+text = "SETTINGS"
+horizontal_alignment = 1
+
+[node name="Grid" type="GridContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 20
+theme_override_constants/v_separation = 12
+columns = 3
+
+[node name="MusicText" type="Label" parent="Center/Panel/VBox/Grid"]
+custom_minimum_size = Vector2(170, 0)
+layout_mode = 2
+text = "MUSIC"
+
+[node name="Music" type="HSlider" parent="Center/Panel/VBox/Grid"]
+custom_minimum_size = Vector2(320, 32)
+layout_mode = 2
+size_flags_vertical = 4
+step = 5.0
+value = 100.0
+
+[node name="MusicValue" type="Label" parent="Center/Panel/VBox/Grid"]
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+text = "100%"
+horizontal_alignment = 2
+
+[node name="SfxText" type="Label" parent="Center/Panel/VBox/Grid"]
+layout_mode = 2
+text = "SOUND FX"
+
+[node name="Sfx" type="HSlider" parent="Center/Panel/VBox/Grid"]
+custom_minimum_size = Vector2(320, 32)
+layout_mode = 2
+size_flags_vertical = 4
+step = 5.0
+value = 100.0
+
+[node name="SfxValue" type="Label" parent="Center/Panel/VBox/Grid"]
+layout_mode = 2
+text = "100%"
+horizontal_alignment = 2
+
+[node name="FullText" type="Label" parent="Center/Panel/VBox/Grid"]
+layout_mode = 2
+text = "FULLSCREEN"
+
+[node name="Fullscreen" type="CheckButton" parent="Center/Panel/VBox/Grid"]
+layout_mode = 2
+size_flags_horizontal = 0
+
+[node name="Empty" type="Control" parent="Center/Panel/VBox/Grid"]
+layout_mode = 2
+
+[node name="ControlsTitle" type="Label" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.7, 0.9, 1)
+theme_override_font_sizes/font_size = 20
+text = "CONTROLS"
+
+[node name="Controls" type="GridContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 30
+columns = 2
+
+[node name="K1" type="Label" parent="Center/Panel/VBox/Controls"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "MOVE"
+
+[node name="V1" type="Label" parent="Center/Panel/VBox/Controls"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.93, 1, 0.8)
+theme_override_font_sizes/font_size = 20
+text = "ARROWS / WASD"
+
+[node name="K2" type="Label" parent="Center/Panel/VBox/Controls"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "FIRE"
+
+[node name="V2" type="Label" parent="Center/Panel/VBox/Controls"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.93, 1, 0.8)
+theme_override_font_sizes/font_size = 20
+text = "SPACE / Z"
+
+[node name="K3" type="Label" parent="Center/Panel/VBox/Controls"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "PAUSE"
+
+[node name="V3" type="Label" parent="Center/Panel/VBox/Controls"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.93, 1, 0.8)
+theme_override_font_sizes/font_size = 20
+text = "ESC"
+
+[node name="K4" type="Label" parent="Center/Panel/VBox/Controls"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "MUTE"
+
+[node name="V4" type="Label" parent="Center/Panel/VBox/Controls"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.93, 1, 0.8)
+theme_override_font_sizes/font_size = 20
+text = "M"
+
+[node name="ClearRecords" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(300, 46)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 22
+text = "CLEAR RECORDS"
+
+[node name="Confirm" type="HBoxContainer" parent="Center/Panel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="Ask" type="Label" parent="Center/Panel/VBox/Confirm"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.5, 0.5, 1)
+theme_override_font_sizes/font_size = 22
+text = "DELETE ALL RECORDS?"
+
+[node name="Yes" type="Button" parent="Center/Panel/VBox/Confirm"]
+custom_minimum_size = Vector2(100, 46)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "YES"
+
+[node name="No" type="Button" parent="Center/Panel/VBox/Confirm"]
+custom_minimum_size = Vector2(100, 46)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "NO"
+
+[node name="Status" type="Label" parent="Center/Panel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 1, 0.65, 1)
+theme_override_font_sizes/font_size = 20
+text = "RECORDS CLEARED"
+horizontal_alignment = 1
+
+[node name="Back" type="Button" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(220, 50)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"

@@ -44,7 +44,7 @@
 - 엔진: Godot 4.7.2. 실행 파일은 `$env:GODOT_PATH`를 쓰고, 없으면 `C:\Users\winte\OneDrive\Desktop\Godot_v4.7.2-stable_win64.exe`.
 - 화면 요소는 **씬의 노드로 구성**한다. 코드로 그리는 `_draw()`는 쓰지 않는다.
 - 주요 파일:
-  - `main.tscn` / `main.gd`: 진행. 5스테이지, 스테이지마다 시작 글자(2초) → 잡몹 60초 → `WARNING`(2초) → 보스 → `STAGE CLEAR`(2.5초, 체력 가득, 탄 갈래 유지) → 다음 스테이지, 5스테이지 뒤 `ALL CLEAR`. 게임 오버 시 죽은 스테이지 처음부터(점수 0, 탄 갈래 0). 스테이지별 적 종류·움직임·생성 간격·편대·속도 배수는 `STAGES` 표에 있다. `fixed_seed`를 0이 아닌 값으로 주면 결과가 재현된다. 확인·테스트용: `first_stage`, `start_stage(n)`, `skip_intro()`, `skip_to_boss()`.
+  - `main.tscn` / `main.gd`: 진행. 5스테이지, 스테이지마다 시작 글자(2초) → 잡몹 60초 → `WARNING`(2초) → 보스 → `STAGE CLEAR`(2.5초, 체력 가득, 탄 갈래 유지) → 다음 스테이지, 5스테이지 뒤 `ALL CLEAR`. 오락실식(이어하기 없음): 로비 → 게임 → 결과창 → 로비, 새 판은 항상 1스테이지·점수 0·탄 갈래 0. 화면 상태는 `screen`(LOBBY·PLAY·RESULTS), 판 끝은 `_finish_run()`. 스테이지별 적 종류·움직임·생성 간격·편대·속도 배수는 `STAGES` 표에 있다. `fixed_seed`를 0이 아닌 값으로 주면 결과가 재현된다. 확인·테스트용: `first_stage`, `start_stage(n)`, `skip_intro()`, `skip_to_boss()`.
   - `boss.gd` + `boss.tscn`: 보스 5종. 체력·단계 기준은 `BOSSES`, 단계별 패턴(aimed·fan·ring·spiral)은 `PATTERNS` 표에 있다. 그림은 `art/sprites/bosses/boss_<번호>.png`(Codex).
   - `player.gd`: 상하좌우 이동, 발사, 체력 3칸과 무적 시간. 무기 단계(W) 0~3: 1갈래 / 2갈래 / 2갈래 + 유도탄 포드 1 / 2갈래 + 포드 3(`SHOT_PATTERNS`·`POD_COUNTS`). 포드는 `main.tscn`의 `Player/Pods`(우주선 둘레를 반지름 `orbit_radius`·`orbit_period`초에 한 바퀴 돈다)(그림 `art/sprites/player/pod.png`), 유도탄은 `homing_missile.*`(그림 `missile.png`, 내 총알과 같은 레이어·그룹).
   - `enemy.gd` + `enemy_a/b/c.tscn`: 적 3종(직선형, 조준형, 포대형). 쏘는 방식(pattern)과 움직임(move: 직선, S자, 옆 등장, 돌진, 편대 곡선)이 따로 있다. 종류별 수치는 각 씬의 인스펙터에 있다.
@@ -57,8 +57,10 @@
   - 배경: `main.tscn`의 `DeepSpace`(행성·은하, `deep_space.gd`, 게임과 따로 쓰는 무작위) → `Starfield`(CPUParticles2D 3겹).
   - 그림 검사: `tools/sprite_check.gd`(크기·대칭·한 덩어리·잡티), `tools/art_metrics.gd`.
   - `player_bullet.*`, `enemy_bullet.*`: 총알.
-  - `input_setup.gd`: 입력 동작(move_left/right/up/down, fire, mute) 등록. 게임과 봇이 같이 쓴다.
-  - `audio/*.wav` + `main.tscn`의 `Audio` 노드: 효과음 9종(발사, 적 피격, 폭발, 내 피격, 게임 오버, 재시작, 아이템, 경고, 스테이지 클리어)과 배경음악(보통 `BGM`, 보스전 `BossBGM` 공통 1곡). 볼륨은 각 AudioStreamPlayer의 `volume_db`로 조절한다. 재생 기록은 `main.sound_log`에 남는다(테스트용).
+  - `input_setup.gd`: 입력 동작(move_left/right/up/down, fire, mute, pause=ESC) 등록. 게임과 봇이 같이 쓴다.
+  - 메뉴(`main.tscn`의 `Menus` CanvasLayer, 일시정지 중에도 도는 `process_mode = ALWAYS`): `lobby.*`(START·RECORDS·SETTINGS·QUIT, 기록 보기 포함), `results.*`(결과창: 이번 판 + 상위 10위, 10위 안이면 이니셜 3글자 입력), `pause_menu.*`(ESC), `settings_menu.*`(음악·효과음 음량, 전체 화면, 조작 안내, 기록 지우기). 순위표 표시는 `record_table.*`·`record_row.tscn`, 버튼·패널 모양은 `ui_theme.tres`. 글자는 영어.
+  - 저장: 순위표 `records.gd`(`user://records.json`, 10위까지, 같은 점수는 먼저 낸 기록이 위, 0점 제외), 설정 `game_settings.gd`(`user://settings.cfg`). 경로는 `main`의 `records_path`·`settings_path`.
+  - `audio/*.wav` + `main.tscn`의 `Audio` 노드: 효과음 9종(발사, 적 피격, 폭발, 내 피격, 게임 오버, 시작음(Restart), 아이템, 경고, 스테이지 클리어)과 배경음악(보통 `BGM`, 보스전 `BossBGM` 공통 1곡). 소리마다 크기는 각 AudioStreamPlayer의 `volume_db`, 설정 화면 음량은 버스(`default_bus_layout.tres`의 `Music`·`SFX`)로 조절한다. 재생 기록은 `main.sound_log`에 남는다(테스트용).
   - 충돌 레이어: 1 플레이어, 2 적, 3 내 총알, 4 적 총알, 5 파워업.
 - 전투 코드 = `main.*`, `player.*`, `enemy*`, `boss.*`, `player_bullet.*`, `enemy_bullet.*`, `powerup.*`, `explosion.*`, `shake_camera.gd`, `homing_missile.*`, `input_setup.gd`.
 
@@ -70,9 +72,9 @@
 | `.\tests\run.ps1 -Stage P0` / `P1` / `all` | 단계를 직접 고른다 |
 | `.\perf\run_bench.ps1` | 성능 측정 + 회귀 비교 + `perf/PERF_LOG.md` 기록 |
 
-- **P0**: 깨지면 게임이 안 되는 것(실행, 충돌 → 게임 오버, 재시작, 스테이지 진행 → 보스 → 클리어 → 다음 스테이지 → 엔딩).
-- **P1**: 게임 전반(HUD, 스테이지별 적, 보스 5종 패턴·단계, 파워업, 화면 밖 정리, 이동 범위, 재현성, 소리).
-- 테스트의 `make_main()`은 스테이지 시작 글자(2초)를 건너뛰고 잡몹 구간에서 시작한다.
+- **P0**: 깨지면 게임이 안 되는 것(실행 → 로비 → START, 충돌 → 게임 오버 → 결과창 → 이니셜 → 로비 → 새 판, 스테이지 진행 → 보스 → 클리어 → 다음 스테이지 → 엔딩).
+- **P1**: 게임 전반(HUD, 스테이지별 적, 보스 5종 패턴·단계, 파워업, 화면 밖 정리, 이동 범위, 재현성, 소리, 순위표, 로비·설정·일시정지·결과창).
+- 테스트의 `make_main()`은 로비 없이(`start_in_lobby = false`) 스테이지 시작 글자(2초)도 건너뛰고 잡몹 구간에서 시작한다. 순위표·설정은 테스트 파일(`user://test_*`)을 매번 비우고 쓴다. 메뉴 조작은 `tap(action)`으로 실제 입력 경로를 탄다.
 - **봇**: 보스(스테이지)마다 플레이어 조작(`move_*`, `fire`)만 쓰는 봇이 스테이지 시작부터 보스를 잡을 때까지 화면 없이 싸운다. 깼는지, 전체·보스전 시간, 잃은 체력, 처치 수를 `tests/results/bot_log.csv`에 남긴다(옛 형식 기록은 `bot_log_until_*.csv`, 블록 게임 시절은 `bot_log_dodge.csv`). 전투 코드가 바뀌면 자동으로 같이 돈다. 보스를 추가하면 `tests/bots/boss_bot.gd`의 `ENCOUNTERS`에 등록한다.
 - 성능 측정 장면은 보스 5 3단계 탄막(적 총알 최다)이다(`perf/scenario.gd`).
 - 성능을 고친 뒤에는 `perf/regression.gd`로 바꾸기 전과 결과가 같은지 확인한다. 기준을 일부러 바꿀 때만 `-UpdateBaseline`을 쓴다.
@@ -94,7 +96,7 @@
 > 2026-11-29 30줄에 닿아 주제별로 합쳤다. 원래 줄들은 git 기록(`c693488` 이전)에 남아 있다.
 
 **작업 방식**
-- 추측하지 말고 확인한다: 저장소 이름은 푸시 전에 실제로 있는지(`sky-dodge` 추측이 틀렸음), 도구 옵션은 설치된 버전의 `--help`로(codex exec 옵션을 짐작했음), Codex가 read-only면 `codex doctor`의 `sandbox backend`부터(신뢰 등록이 원인이라고 잘못 짐작했음).
+- 추측하지 말고 확인한다: 저장소 이름은 푸시 전에 실제로 있는지(`sky-dodge` 추측이 틀렸음), 도구 옵션은 설치된 버전의 `--help`로(codex exec 옵션을 짐작했음), Codex가 read-only면 `codex doctor`의 `sandbox backend`부터(신뢰 등록이 원인이라고 잘못 짐작했음), 고친 결과는 다시 넣기 전에 파일을 직접 본다(출력이 잘려 sed가 실패한 줄 알고 한 번 더 넣어 `"pause"` 키가 두 번 들어감).
 - 같은 문제를 고칠 때는 비슷한 다른 곳도 같이 고친다(오디오 경고를 run.ps1만 고치고 run_bench.ps1을 빼먹어 "회귀 실패"로 잘못 기록됨).
 - 실험으로 넣은 설정은 실패하면 바로 되돌린다(테스트 시작 시 음소거가 다른 테스트를 깨뜨림).
 - 커밋은 `git add -A` 말고 바꾼 파일만 이름으로 add한다(사용자의 AGENTS.md 수정이 섞였음).
@@ -115,7 +117,8 @@
 - GDScript: 타입 없는 값은 `:=` 추론이 안 된다(`var x: float = ...`). **4번이나 반복했다**(main·p·b 같은 노드 변수에서 꺼낸 값). 새 코드를 쓴 뒤 `var \w+ := (main|p|b|e)\.`를 grep으로 찾아 미리 고친다. `const`는 다른 `const`를 담은 딕셔너리를 값으로 못 가진다(`var`로). 이미 지워졌을 수 있는 노드를 받는 함수 인자는 타입을 적지 않는다(타입 검사가 `is_instance_valid`보다 먼저 오류를 냄, 유도탄에서 봇이 발견).
 - `res://` 안의 `.csv`는 번역 파일로 가져간다. 기록 폴더에 `.gdignore`.
 - `--headless` 화면은 1152x**1152**다. 테스트는 첫 프레임 **뒤에** `root.size = Vector2i(1152, 648)`로 맞춘다.
-- 헤드리스(더미 오디오)는 재생했던 소리가 종료 시 `resources still in use at exit`로 남는다(창 모드는 안 남음). 남은 자원이 전부 `res://audio/`일 때만 경고로 본다. 실제 소리는 창 모드에서 `AudioServer.get_bus_peak_volume_left_db`로 잰다.
+- 헤드리스(더미 오디오)는 재생했던 소리가 종료 시 `resources still in use at exit`·`Leaked instance: AudioStream*`로 남는다(창 모드는 안 남음). 남은 것이 전부 소리일 때만 경고로 보고, 다른 것이 남으면 실패(run.ps1·run_bench.ps1 둘 다). 실제 소리는 창 모드에서 `AudioServer.get_bus_peak_volume_left_db`로 잰다.
+- 스크립트 파스 오류가 있으면 테스트가 끝나지 않고 멈춘다(run.ps1에 시간 제한 없음). 새 코드를 쓴 뒤 먼저 `--headless --import`로 `SCRIPT ERROR`가 없는지 본다.
 - 새 그림(png)을 만든 뒤에는 `--headless --import`를 돌려야 `load()`가 된다(에디터는 자동, 헤드리스 테스트는 안 됨).
 - 창 모드 캡처 스크립트는 프레임 수로 기다리면 실제 시간이 훨씬 짧다(수천 FPS). `--fixed-fps 60`으로 돌리거나 시간으로 기다린다.
 
@@ -125,6 +128,7 @@
 - 한글을 출력하는 `.ps1`은 Bash에서 `powershell.exe`로 부르지 말고 PowerShell 도구로 직접 돌린다(PERF_LOG에 깨진 글자가 기록됨).
 - PowerShell에서 `claude mcp add ... -- 명령`은 `--`가 사라진다. `.mcp.json`을 직접 쓴다.
 - 내 셸은 로그인 창을 못 띄운다. 첫 `git push` 같은 인증은 터미널 탭(run_in_terminal)에서.
+- 이 PC에는 Python이 없다(`python`은 스토어 안내만 나옴). 파일 고치기는 Edit 도구·perl·sed로.
 
 **Codex**
 - 쓰기 권한 없이(read-only) 돌면 자기 결과를 검증하지 못해 "통과"라고 해도 틀린다. 항상 직접 실행하고 확대해서 눈으로 본다. 2026-11-29 사용자가 권한을 준 뒤 `sandbox backend`가 `disabled` → `elevated`. 쓰기 모드는 아직 확인 안 함(다음에 넘길 때 실행 기록의 `sandbox:` 값을 본다).

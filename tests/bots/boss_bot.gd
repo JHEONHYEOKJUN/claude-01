@@ -51,6 +51,8 @@ func _fight(enc: Dictionary, seed_value: int) -> Dictionary:
 	var main: Node = load(SCENE).instantiate()
 	main.fixed_seed = seed_value
 	main.first_stage = enc.stage
+	use_test_files(main)
+	main.start_in_lobby = false
 	root.add_child(main)
 	await process_frame
 	main.skip_intro()

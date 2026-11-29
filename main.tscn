@@ -16,6 +16,10 @@
 [ext_resource type="AudioStream" path="res://audio/stage_clear.wav" id="14_clear"]
 [ext_resource type="Script" path="res://shake_camera.gd" id="15_cam"]
 [ext_resource type="AudioStream" path="res://audio/boss_bgm.wav" id="16_bossbgm"]
+[ext_resource type="PackedScene" path="res://lobby.tscn" id="17_lobby"]
+[ext_resource type="PackedScene" path="res://results.tscn" id="18_results"]
+[ext_resource type="PackedScene" path="res://pause_menu.tscn" id="19_pause"]
+[ext_resource type="PackedScene" path="res://settings_menu.tscn" id="20_settings"]
 
 [sub_resource type="Curve2D" id="Curve2D_arc_left"]
 _data = {
@@ -346,50 +350,21 @@ theme_override_font_sizes/font_size = 20
 text = "MUTE (M)"
 horizontal_alignment = 2
 
-[node name="GameOverPanel" type="Control" parent="HUD" unique_id=1207263456]
+[node name="Menus" type="CanvasLayer" parent="."]
+process_mode = 3
+layer = 10
+
+[node name="Lobby" parent="Menus" instance=ExtResource("17_lobby")]
 visible = false
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
 
-[node name="Dim" type="ColorRect" parent="HUD/GameOverPanel" unique_id=574056535]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-color = Color(0, 0, 0, 0.6)
+[node name="Results" parent="Menus" instance=ExtResource("18_results")]
+visible = false
 
-[node name="Center" type="CenterContainer" parent="HUD/GameOverPanel" unique_id=1707197759]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
+[node name="PauseMenu" parent="Menus" instance=ExtResource("19_pause")]
+visible = false
 
-[node name="VBox" type="VBoxContainer" parent="HUD/GameOverPanel/Center" unique_id=1509014114]
-layout_mode = 2
-
-[node name="Title" type="Label" parent="HUD/GameOverPanel/Center/VBox" unique_id=723690070]
-layout_mode = 2
-theme_override_font_sizes/font_size = 56
-text = "GAME OVER"
-horizontal_alignment = 1
-
-[node name="Hint" type="Label" parent="HUD/GameOverPanel/Center/VBox" unique_id=167902135]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.8)
-theme_override_font_sizes/font_size = 22
-text = "Press Enter or R to restart"
-horizontal_alignment = 1
+[node name="SettingsMenu" parent="Menus" instance=ExtResource("20_settings")]
+visible = false
 
 [node name="Audio" type="Node" parent="." unique_id=969428148]
 
@@ -397,46 +372,57 @@ horizontal_alignment = 1
 stream = ExtResource("4_shoot")
 volume_db = -14.0
 max_polyphony = 4
+bus = &"SFX"
 
 [node name="EnemyHit" type="AudioStreamPlayer" parent="Audio" unique_id=715393706]
 stream = ExtResource("5_ehit")
 volume_db = -8.0
 max_polyphony = 4
+bus = &"SFX"
 
 [node name="Explosion" type="AudioStreamPlayer" parent="Audio" unique_id=1461060405]
 stream = ExtResource("6_boom")
 volume_db = -4.0
 max_polyphony = 4
+bus = &"SFX"
 
 [node name="PlayerHit" type="AudioStreamPlayer" parent="Audio" unique_id=1480997691]
 stream = ExtResource("7_phit")
 volume_db = -2.0
+bus = &"SFX"
 
 [node name="GameOver" type="AudioStreamPlayer" parent="Audio" unique_id=395208414]
 stream = ExtResource("8_over")
 volume_db = -2.0
+bus = &"SFX"
 
 [node name="Restart" type="AudioStreamPlayer" parent="Audio" unique_id=1105076532]
 stream = ExtResource("9_restart")
 volume_db = -4.0
+bus = &"SFX"
 
 [node name="PowerUp" type="AudioStreamPlayer" parent="Audio" unique_id=64112429]
 stream = ExtResource("11_powerup")
 volume_db = -6.0
 max_polyphony = 2
+bus = &"SFX"
 
 [node name="Warning" type="AudioStreamPlayer" parent="Audio"]
 stream = ExtResource("13_warn")
 volume_db = -10.0
+bus = &"SFX"
 
 [node name="StageClear" type="AudioStreamPlayer" parent="Audio"]
 stream = ExtResource("14_clear")
 volume_db = -4.0
+bus = &"SFX"
 
 [node name="BossBGM" type="AudioStreamPlayer" parent="Audio"]
 stream = ExtResource("16_bossbgm")
 volume_db = -9.0
+bus = &"Music"
 
 [node name="BGM" type="AudioStreamPlayer" parent="Audio" unique_id=929543168]
 stream = ExtResource("10_bgm")
 volume_db = -10.0
+bus = &"Music"
