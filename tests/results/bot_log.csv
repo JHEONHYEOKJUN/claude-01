@@ -9,3 +9,8 @@ date,encounter,seed,result,time_s,boss_time_s,hp_lost,max_hp,kills,pickups,shot_
 2026-11-29T20:22:52,stage3_boss,11,cleared,81.40,19.37,0,3,50,6,3
 2026-11-29T20:22:53,stage4_boss,11,cleared,89.68,27.65,0,3,65,12,3
 2026-11-29T20:22:56,stage5_boss,11,failed,108.62,46.58,3,3,76,7,0
+2026-11-29T20:31:11,stage1_boss,11,cleared,75.22,13.18,0,3,33,2,2
+2026-11-29T20:31:12,stage2_boss,11,cleared,117.10,55.07,0,3,45,4,1
+2026-11-29T20:31:14,stage3_boss,11,cleared,81.40,19.37,0,3,50,6,3
+2026-11-29T20:31:15,stage4_boss,11,cleared,89.68,27.65,0,3,65,12,3
+2026-11-29T20:31:18,stage5_boss,11,failed,108.62,46.58,3,3,76,7,0

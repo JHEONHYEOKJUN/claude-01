@@ -22,7 +22,63 @@ func _run() -> void:
 	await _test_cleanup()
 	await _test_determinism()
 	await _test_sounds()
+	await _test_fx()
 	finish()
+
+
+## 적 죽는 폭발, 보스 연쇄 폭발, 화면 흔들림, 경고음 크기
+func _test_fx() -> void:
+	var main := _fresh()
+	await wait_frames(1)
+	check(ResourceLoader.exists("res://art/fx/explosion.png"), "[P1] 폭발 그림 있음")
+	var e: Node = main._spawn_enemy("C", "turret")
+	e.fire_cd = 999.0
+	var pos: Vector2 = e.position
+	e.take_hit(); e.take_hit(); e.take_hit(); e.take_hit()
+	await wait_frames(1)
+	var fxs: Array = main.effects.get_children()
+	check(fxs.size() == 1 and fxs[0].position.is_equal_approx(pos), "[P1] 적이 죽은 자리에 폭발 (%d개)" % fxs.size())
+	check(fxs.size() == 1 and is_equal_approx(fxs[0].scale.x, 3.0), "[P1] C형 폭발은 3배")
+	var fx: Sprite2D = fxs[0]
+	await wait_frames(8)
+	check(is_instance_valid(fx) and fx.frame >= 1, "[P1] 폭발 장면이 넘어감 (frame %d)" % (fx.frame if is_instance_valid(fx) else -1))
+	await wait_frames(20)
+	check(not is_instance_valid(fx), "[P1] 폭발은 약 0.36초 뒤 사라짐")
+
+	# 내가 맞으면 약하게 흔들림
+	var p: Area2D = main.player
+	p.god_mode = false
+	spawn_enemy_bullet(main, p.position - Vector2(0, 40), Vector2(0, 400))
+	var max_off := 0.0
+	for i in 20:
+		await process_frame
+		max_off = maxf(max_off, main.camera.offset.length())
+	check(max_off > 0.5 and max_off <= main.SHAKE_HIT[0] * 1.5, "[P1] 맞으면 화면이 약하게 흔들림 (최대 %.1f px)" % max_off)
+	await wait_frames(30)
+	check(main.camera.offset == Vector2.ZERO, "[P1] 흔들림은 짧게 끝남")
+	p.god_mode = true
+
+	# 보스: 연쇄 폭발 + 세게 흔들림
+	var b: Node = main.skip_to_boss()
+	while b.entering:
+		await process_frame
+	b.take_hit(b.hp)
+	await wait_frames(1)
+	check(main.effects.get_child_count() == main.BOSS_FX_COUNT + 1, "[P1] 보스 연쇄 폭발 %d개" % main.effects.get_child_count())
+	var delayed := 0
+	for f in main.effects.get_children():
+		if f.delay > 0.0 and not f.visible:
+			delayed += 1
+	check(delayed >= main.BOSS_FX_COUNT - 1, "[P1] 연쇄 폭발은 시간차로 터짐 (대기 %d개)" % delayed)
+	max_off = 0.0
+	for i in 20:
+		await process_frame
+		max_off = maxf(max_off, main.camera.offset.length())
+	check(max_off > main.SHAKE_HIT[0], "[P1] 보스 처치 때는 더 세게 흔들림 (최대 %.1f px)" % max_off)
+	await wait_frames(int((main.BOSS_FX_COUNT + 1) * main.BOSS_FX_GAP * 60) + 40)
+	check(main.effects.get_child_count() == 0, "[P1] 보스 폭발도 다 끝나면 사라짐")
+	check(is_equal_approx(main.audio.get_node("Warning").volume_db, -10.0), "[P1] 경고음 -10 dB")
+	await _free(main)
 
 
 func _fresh(seed_value: int = 1234) -> Node:

@@ -52,13 +52,14 @@
   - `powerup.*`: 파워업 W(탄 갈래)·H(회복)·S(보호막). 연사는 초당 10발 고정(`player.gd`의 `FIRE_INTERVAL`). 아이템 비율은 `main.gd`의 `DROP_WEIGHT`, 탄 갈래 단계는 `player.gd`의 `SHOT_PATTERNS`. 그림은 `art/sprites/items/`.
   - 금색 적: 나올 때 `main.gd`의 `CARRIER_CHANCE` 확률로 정해지고, 금색 적만 아이템을 떨군다. 그림은 `art/sprites/enemies/<이름>_gold.png`(`tools/make_gold.gd`로 원본에서 색만 바꿔 만든다).
   - 적 그림: 움직임마다 다른 그림. 연결은 `main.gd`의 `ENEMY_LOOKS`, 파일은 `art/sprites/enemies/`.
+  - 효과: `explosion.*`(픽셀 폭발 6장면, 그림은 `art/fx/explosion.png`, Codex), `shake_camera.gd`(`main.tscn`의 `Camera`, 화면 흔들림). 크기·연쇄 폭발·흔들림 세기는 `main.gd`의 `FX_SCALE`·`BOSS_FX_*`·`SHAKE_*`. 효과 무작위(`fx_rng`)는 게임과 따로 쓴다.
   - 배경: `main.tscn`의 `DeepSpace`(행성·은하, `deep_space.gd`, 게임과 따로 쓰는 무작위) → `Starfield`(CPUParticles2D 3겹).
   - 그림 검사: `tools/sprite_check.gd`(크기·대칭·한 덩어리·잡티), `tools/art_metrics.gd`.
   - `player_bullet.*`, `enemy_bullet.*`: 총알.
   - `input_setup.gd`: 입력 동작(move_left/right/up/down, fire, mute) 등록. 게임과 봇이 같이 쓴다.
   - `audio/*.wav` + `main.tscn`의 `Audio` 노드: 효과음 9종(발사, 적 피격, 폭발, 내 피격, 게임 오버, 재시작, 아이템, 경고, 스테이지 클리어)과 배경음악. 볼륨은 각 AudioStreamPlayer의 `volume_db`로 조절한다. 재생 기록은 `main.sound_log`에 남는다(테스트용).
   - 충돌 레이어: 1 플레이어, 2 적, 3 내 총알, 4 적 총알, 5 파워업.
-- 전투 코드 = `main.*`, `player.*`, `enemy*`, `boss.*`, `player_bullet.*`, `enemy_bullet.*`, `powerup.*`, `input_setup.gd`.
+- 전투 코드 = `main.*`, `player.*`, `enemy*`, `boss.*`, `player_bullet.*`, `enemy_bullet.*`, `powerup.*`, `explosion.*`, `shake_camera.gd`, `input_setup.gd`.
 
 ## 3. 검사
 

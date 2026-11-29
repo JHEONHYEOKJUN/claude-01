@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://deep_space.gd" id="12_deep"]
 [ext_resource type="AudioStream" path="res://audio/warning.wav" id="13_warn"]
 [ext_resource type="AudioStream" path="res://audio/stage_clear.wav" id="14_clear"]
+[ext_resource type="Script" path="res://shake_camera.gd" id="15_cam"]
 
 [sub_resource type="Curve2D" id="Curve2D_arc_left"]
 _data = {
@@ -117,6 +118,12 @@ curve = SubResource("Curve2D_s_dive")
 [node name="EnemyBullets" type="Node2D" parent="." unique_id=358649689]
 
 [node name="PlayerBullets" type="Node2D" parent="." unique_id=1463184386]
+
+[node name="Effects" type="Node2D" parent="."]
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(576, 324)
+script = ExtResource("15_cam")
 
 [node name="Player" type="Area2D" parent="." unique_id=197188349]
 position = Vector2(576, 588)
@@ -393,7 +400,7 @@ max_polyphony = 2
 
 [node name="Warning" type="AudioStreamPlayer" parent="Audio"]
 stream = ExtResource("13_warn")
-volume_db = -6.0
+volume_db = -10.0
 
 [node name="StageClear" type="AudioStreamPlayer" parent="Audio"]
 stream = ExtResource("14_clear")

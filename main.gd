@@ -9,6 +9,16 @@ const PlayerBulletScene := preload("res://player_bullet.tscn")
 const EnemyBulletScene := preload("res://enemy_bullet.tscn")
 const PowerUpScene := preload("res://powerup.tscn")
 const BossScene := preload("res://boss.tscn")
+const ExplosionScene := preload("res://explosion.tscn")
+## 적이 죽을 때 폭발 크기(배율). 그림 한 장면이 24px이라 2배면 48px.
+const FX_SCALE := {"A": 2.0, "B": 2.5, "C": 3.0}
+## 보스 연쇄 폭발: BOSS_FX_COUNT번을 BOSS_FX_GAP초 간격으로, 마지막에 BOSS_FX_FINAL_SCALE배로 한 번 더
+const BOSS_FX_COUNT := 8
+const BOSS_FX_GAP := 0.15
+const BOSS_FX_FINAL_SCALE := 6.0
+## 화면 흔들림 [세기(px), 시간(초)]
+const SHAKE_BOSS := [10.0, 0.6]
+const SHAKE_HIT := [4.0, 0.25]
 const ENEMY_SCENES := {
 	"A": preload("res://enemy_a.tscn"),
 	"B": preload("res://enemy_b.tscn"),
@@ -66,6 +76,8 @@ const CELL_OFF := Color(1, 1, 1, 0.15)
 @onready var player_bullets: Node2D = $PlayerBullets
 @onready var enemy_bullets: Node2D = $EnemyBullets
 @onready var powerups: Node2D = $PowerUps
+@onready var effects: Node2D = $Effects
+@onready var camera: Camera2D = $Camera
 @onready var formation_paths: Node2D = $FormationPaths
 @onready var spawn_timer: Timer = $SpawnTimer
 @onready var score_label: Label = $HUD/ScoreLabel
@@ -89,6 +101,8 @@ const CELL_OFF := Color(1, 1, 1, 0.15)
 @export var first_stage := 1
 
 var rng := RandomNumberGenerator.new()
+## 효과(폭발 위치 등)용 무작위. 게임 진행용 rng와 따로 써서 효과가 게임 결과를 바꾸지 않게 한다.
+var fx_rng := RandomNumberGenerator.new()
 var stage := 1
 var phase := Phase.INTRO
 var phase_timer := 0.0
@@ -121,6 +135,7 @@ func _ready() -> void:
 	player.damaged.connect(_on_player_damaged)
 	player.died.connect(_on_player_died)
 	player.powered.connect(_on_player_powered)
+	fx_rng.randomize()
 	spawn_timer.timeout.connect(_spawn_enemy)
 	bgm.finished.connect(_on_bgm_finished)
 	stage = clampi(first_stage, 1, STAGES.size())
@@ -132,7 +147,7 @@ func cfg() -> Dictionary:
 
 
 func _containers() -> Array[Node2D]:
-	return [enemies, bosses, player_bullets, enemy_bullets, powerups]
+	return [enemies, bosses, player_bullets, enemy_bullets, powerups, effects]
 
 
 func _clear_field() -> void:
@@ -284,13 +299,21 @@ func _on_boss_damaged(_b: Node) -> void:
 	play_sfx("EnemyHit")
 
 
-func _on_boss_died(_b: Node, points: int) -> void:
+func _on_boss_died(b: Node, points: int) -> void:
 	if game_over:
 		return
 	score += points
 	kills += 1
 	boss = null
 	play_sfx("Explosion")
+	# 보스 연쇄 폭발: 보스 자리 주변에서 여러 번 터지고 마지막에 크게
+	var center: Vector2 = b.global_position
+	var half: Vector2 = b.half_size
+	for i in BOSS_FX_COUNT:
+		var off := Vector2(fx_rng.randf_range(-half.x, half.x), fx_rng.randf_range(-half.y, half.y))
+		spawn_explosion(center + off, fx_rng.randf_range(2.5, 4.0), i * BOSS_FX_GAP)
+	spawn_explosion(center, BOSS_FX_FINAL_SCALE, BOSS_FX_COUNT * BOSS_FX_GAP)
+	camera.shake(SHAKE_BOSS[0], SHAKE_BOSS[1])
 	play_sfx("StageClear")
 	# 남은 잡몹·총알을 지우고 체력을 채운다(탄 갈래는 그대로).
 	for c in [enemies, enemy_bullets]:
@@ -475,6 +498,7 @@ func _on_enemy_died(enemy: Node, points: int) -> void:
 	score += points
 	kills += 1
 	play_sfx("Explosion")
+	spawn_explosion(enemy.global_position, FX_SCALE.get(enemy.kind, 2.0))
 	# 금색 적(carrier)은 반드시 떨군다. 편대를 전부 잡아도 하나 더 준다.
 	var drops := 1 if enemy.carrier else 0
 	var g: int = enemy.formation_group
@@ -522,7 +546,19 @@ func _on_player_shoot(shots: Array) -> void:
 func _on_player_damaged(hp: int) -> void:
 	if hp > 0:
 		play_sfx("PlayerHit")
+	camera.shake(SHAKE_HIT[0], SHAKE_HIT[1])
 	_update_hud()
+
+
+# ---------- 효과 ----------
+## 픽셀 폭발 하나. 충돌 처리 중에 불릴 수 있어서 처리가 끝난 뒤 추가한다.
+func spawn_explosion(pos: Vector2, size_scale: float = 2.0, delay: float = 0.0) -> Node:
+	var fx := ExplosionScene.instantiate()
+	fx.position = pos
+	fx.scale = Vector2.ONE * size_scale
+	fx.delay = delay
+	effects.add_child.call_deferred(fx)
+	return fx
 
 
 func _on_player_died() -> void:
