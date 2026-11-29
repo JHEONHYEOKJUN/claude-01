@@ -3,6 +3,9 @@ extends SceneTree
 ## 실행: godot --headless --path . --fixed-fps 60 --script res://tests/xxx.gd
 
 const MAIN_SCENE := "res://main.tscn"
+const InputSetup := preload("res://input_setup.gd")
+## 실제 게임 창 크기. --headless에서는 창이 1152x1152로 잡히므로 맞춰 준다.
+const GAME_SIZE := Vector2i(1152, 648)
 
 var passes := 0
 var fails := 0
@@ -14,6 +17,9 @@ func _initialize() -> void:
 
 func _start() -> void:
 	# _initialize 시점에는 트리가 아직 준비 전이라, 한 프레임 기다린 뒤 시작한다.
+	# 창 크기는 첫 프레임 뒤에 정해야 덮어써지지 않는다.
+	await process_frame
+	root.size = GAME_SIZE
 	await process_frame
 	_run()
 
@@ -33,19 +39,18 @@ func check(cond: bool, msg: String) -> void:
 
 
 func finish() -> void:
-	Input.action_release("ui_left")
-	Input.action_release("ui_right")
+	InputSetup.release_all()
 	print("RESULT passes=%d fails=%d" % [passes, fails])
 	quit(1 if fails > 0 else 0)
 
 
-## 시드를 고정한 메인 씬을 띄운다.
+## 시드를 고정한 메인 씬을 띄운다. invincible이면 플레이어가 피해를 받지 않는다.
 func make_main(seed_value: int = 1234, invincible: bool = false) -> Node:
 	var main: Node = load(MAIN_SCENE).instantiate()
 	main.fixed_seed = seed_value
 	root.add_child(main)
 	if invincible:
-		main.player.hit.disconnect(main._on_player_hit)
+		main.player.god_mode = true
 	return main
 
 
@@ -54,12 +59,25 @@ func wait_frames(n: int) -> void:
 		await process_frame
 
 
+## 적 총알 하나를 원하는 위치·속도로 만든다.
+func spawn_enemy_bullet(main: Node, pos: Vector2, vel: Vector2) -> Node:
+	var b: Node = main.EnemyBulletScene.instantiate()
+	b.position = pos
+	b.velocity = vel
+	main.enemy_bullets.add_child(b)
+	return b
+
+
 ## 같은 판인지 비교하기 위한 상태 요약 문자열.
 func state_signature(main: Node) -> String:
 	var parts := PackedStringArray()
 	parts.append("score=%.2f" % main.score)
+	parts.append("kills=%d" % main.kills)
 	parts.append("over=%s" % str(main.game_over))
-	parts.append("player=%.1f" % main.player.position.x)
-	for b in main.blocks.get_children():
-		parts.append("%.1f,%.1f,%.1f" % [b.position.x, b.position.y, b.speed])
+	parts.append("hp=%d" % main.player.hp)
+	parts.append("player=%.1f,%.1f" % [main.player.position.x, main.player.position.y])
+	for e in main.enemies.get_children():
+		parts.append("%s:%.1f,%.1f,%d" % [e.kind, e.position.x, e.position.y, e.hp])
+	for b in main.enemy_bullets.get_children():
+		parts.append("eb:%.1f,%.1f" % [b.position.x, b.position.y])
 	return "|".join(parts)

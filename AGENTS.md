@@ -44,10 +44,13 @@
 - 엔진: Godot 4.7.2. 실행 파일은 `$env:GODOT_PATH`를 쓰고, 없으면 `C:\Users\winte\OneDrive\Desktop\Godot_v4.7.2-stable_win64.exe`.
 - 화면 요소는 **씬의 노드로 구성**한다. 코드로 그리는 `_draw()`는 쓰지 않는다.
 - 주요 파일:
-  - `main.tscn` / `main.gd`: 진행(생성·점수·게임 오버). `fixed_seed`를 0이 아닌 값으로 주면 결과가 재현된다.
-  - `player.gd`: 플레이어 조작과 충돌.
-  - `block.tscn` / `block.gd`: 떨어지는 블록(적).
-- 전투 코드 = `main.gd`, `player.gd`, `block.gd`, `main.tscn`, `block.tscn`.
+  - `main.tscn` / `main.gd`: 진행(적 생성, 점수, 체력 표시, 게임 오버). `fixed_seed`를 0이 아닌 값으로 주면 결과가 재현된다.
+  - `player.gd`: 상하좌우 이동, 발사, 체력 3칸과 무적 시간.
+  - `enemy.gd` + `enemy_a/b/c.tscn`: 적 3종(직선형, 조준형, 포대형). 종류별 수치는 각 씬의 인스펙터에 있다.
+  - `player_bullet.*`, `enemy_bullet.*`: 총알.
+  - `input_setup.gd`: 입력 동작(move_left/right/up/down, fire) 등록. 게임과 봇이 같이 쓴다.
+  - 충돌 레이어: 1 플레이어, 2 적, 3 내 총알, 4 적 총알.
+- 전투 코드 = `main.*`, `player.*`, `enemy*`, `player_bullet.*`, `enemy_bullet.*`, `input_setup.gd`.
 
 ## 3. 검사
 
@@ -59,7 +62,7 @@
 
 - **P0**: 깨지면 게임이 안 되는 것(실행, 충돌 → 게임 오버, 재시작).
 - **P1**: 게임 전반(HUD, 난이도 상승, 화면 밖 정리, 이동 범위, 재현성).
-- **봇**: 보스(전투 구간)마다 플레이어 조작(`ui_left`/`ui_right`)만 쓰는 봇이 화면 없이 싸운다. 깼는지, 걸린 시간, 잃은 체력을 `tests/results/bot_log.csv`에 남긴다. 전투 코드가 바뀌면 자동으로 같이 돈다. 보스를 추가하면 `tests/bots/boss_bot.gd`의 `ENCOUNTERS`에 등록한다.
+- **봇**: 보스(전투 구간)마다 플레이어 조작(`move_*`, `fire`)만 쓰는 봇이 화면 없이 싸운다. 깼는지, 걸린 시간, 잃은 체력, 처치 수를 `tests/results/bot_log.csv`에 남긴다(블록 게임 시절 기록은 `bot_log_dodge.csv`). 전투 코드가 바뀌면 자동으로 같이 돈다. 보스를 추가하면 `tests/bots/boss_bot.gd`의 `ENCOUNTERS`에 등록한다.
 - 성능을 고친 뒤에는 `perf/regression.gd`로 바꾸기 전과 결과가 같은지 확인한다. 기준을 일부러 바꿀 때만 `-UpdateBaseline`을 쓴다.
 
 ## 4. 역할 나누기
@@ -92,3 +95,5 @@
 - 이 PC의 Codex는 Windows 샌드박스가 없어서(`codex doctor` → `sandbox backend disabled`) 옵션과 관계없이 read-only가 되고 명령도 모두 막힌다. 원인을 추측하기 전에 `codex doctor`부터 본다(신뢰 등록이 원인이라고 잘못 추측했었다).
 - 실행할 수 없는(read-only) Codex는 자기 결과를 검증하지 못해서 "통과"라고 보고해도 틀린다(픽셀 도안 3회 중 실행 가능 1회). Codex 보고는 항상 직접 실행하고 눈으로 본 뒤 판단한다.
 - PowerShell 5.1에서 한글 텍스트를 외부 프로그램에 파이프로 넘기면 깨진다. 한글 지시서는 파일 경로만 넘겨서 읽게 하거나, `$OutputEncoding = [Text.UTF8Encoding]::new($false)`를 먼저 설정한다.
+- `--headless`의 화면은 1152x**1152**다(실제 창은 1152x648). 테스트는 첫 프레임 **뒤에** `root.size = Vector2i(1152, 648)`로 맞춘다(첫 프레임 전에 정하면 덮어써진다). 블록 게임 시절 테스트·봇은 더 긴 화면에서 돌았었다.
+- Codex 픽셀 도안은 "절반 도안 + 좌우 대칭" 방식에서 계속 절반 안에 그림 전체를 그린다(우주선 2회, 적 A 1회). 보고서의 "통과"와 본문 내용이 서로 다를 때도 있다.

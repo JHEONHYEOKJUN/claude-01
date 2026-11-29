@@ -16,10 +16,15 @@ offset_bottom = 648.0
 mouse_filter = 2
 color = Color(0.07, 0.08, 0.13, 1)
 
-[node name="Blocks" type="Node2D" parent="."]
+[node name="Enemies" type="Node2D" parent="."]
+
+[node name="EnemyBullets" type="Node2D" parent="."]
+
+[node name="PlayerBullets" type="Node2D" parent="."]
 
 [node name="Player" type="Area2D" parent="."]
-position = Vector2(576, 598)
+position = Vector2(576, 588)
+collision_mask = 10
 script = ExtResource("2_player")
 
 [node name="Ship" type="Sprite2D" parent="Player"]
@@ -32,7 +37,7 @@ position = Vector2(0, 4)
 shape = SubResource("RectangleShape2D_player")
 
 [node name="SpawnTimer" type="Timer" parent="."]
-wait_time = 0.6
+wait_time = 1.2
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
@@ -52,6 +57,15 @@ offset_bottom = 74.0
 theme_override_colors/font_color = Color(1, 1, 1, 0.6)
 theme_override_font_sizes/font_size = 20
 text = "BEST   0"
+
+[node name="HPLabel" type="Label" parent="HUD"]
+offset_left = 16.0
+offset_top = 76.0
+offset_right = 316.0
+offset_bottom = 104.0
+theme_override_colors/font_color = Color(1, 0.55, 0.55, 1)
+theme_override_font_sizes/font_size = 22
+text = "HP  3/3"
 
 [node name="GameOverPanel" type="Control" parent="HUD"]
 visible = false
@@ -95,5 +109,5 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.8)
 theme_override_font_sizes/font_size = 22
-text = "Press Space or R to restart"
+text = "Press Enter or R to restart"
 horizontal_alignment = 1

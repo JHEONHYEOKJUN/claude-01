@@ -9,7 +9,7 @@
   .\tests\run.ps1 -Stage all   # 전부
 
   단계 선택 규칙 (auto)
-    전투 코드(main/player/block .gd·.tscn)  -> P0 + P1 + 봇
+    전투 코드(main, player, enemy*, *_bullet, input_setup)  -> P0 + P1 + 봇
     그 밖의 게임 코드·씬·설정(.gd .tscn .tres project.godot) -> P0 + P1
     tests/ 아래 파일                          -> P0 + P1 (+ 봇 파일이면 봇)
     그림(.png .svg .jpg .webp)               -> P0
@@ -34,7 +34,8 @@ $Suites = [ordered]@{
   P1  = @('res://tests/p1_gameplay.gd')
   BOT = @('res://tests/bots/boss_bot.gd')
 }
-$CombatFiles = @('main.gd', 'player.gd', 'block.gd', 'main.tscn', 'block.tscn')
+$CombatFiles = @('main.gd', 'main.tscn', 'player.gd', 'enemy.gd', 'enemy_a.tscn', 'enemy_b.tscn', 'enemy_c.tscn',
+  'player_bullet.gd', 'player_bullet.tscn', 'enemy_bullet.gd', 'enemy_bullet.tscn', 'input_setup.gd')
 
 $run = @{ P0 = $false; P1 = $false; BOT = $false }
 

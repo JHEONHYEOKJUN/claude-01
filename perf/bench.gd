@@ -16,16 +16,29 @@ func _record(key: String, usec: int) -> void:
 	samples[key].append(usec)
 
 
+func _manual(nodes: Array, key: String, measuring: bool) -> int:
+	for n in nodes:
+		n.set_process(false)
+	var t := Time.get_ticks_usec()
+	for n in nodes:
+		if is_instance_valid(n):
+			n._process(DT)
+	var dt_us := Time.get_ticks_usec() - t
+	if measuring:
+		_record(key, dt_us)
+	return dt_us
+
+
 func _run() -> void:
 	var main := make_scenario()
 	main.set_process(false)
 	main.player.set_process(false)
 	main.spawn_timer.stop()
-	main.spawn_timer.timeout.disconnect(main._spawn_block)
+	main.spawn_timer.timeout.disconnect(main._spawn_enemy)
 
 	var spawn_acc := 0.0
-	var block_counts := PackedInt32Array()
-	var physics_ms := PackedFloat64Array()
+	var enemy_counts := PackedInt32Array()
+	var bullet_counts := PackedInt32Array()
 
 	for i in WARMUP + FRAMES:
 		await process_frame
@@ -46,22 +59,19 @@ func _run() -> void:
 		spawn_acc += DT
 		if spawn_acc >= main.spawn_timer.wait_time:
 			spawn_acc -= main.spawn_timer.wait_time
-			main._spawn_block()
+			main._spawn_enemy()
 		t1 = Time.get_ticks_usec()
-		if measuring: _record("main.gd:_spawn_block", t1 - t)
+		if measuring: _record("main.gd:_spawn_enemy", t1 - t)
 
-		var blocks: Array = main.blocks.get_children()
-		for b in blocks:
-			b.set_process(false)
-		t = Time.get_ticks_usec()
-		for b in blocks:
-			b._process(DT)
-		t1 = Time.get_ticks_usec()
+		var enemies: Array = main.enemies.get_children()
+		_manual(enemies, "enemy.gd:_process (전체, 발사 포함)", measuring)
+		var ebs: Array = main.enemy_bullets.get_children()
+		_manual(ebs, "enemy_bullet.gd:_process (전체)", measuring)
+		_manual(main.player_bullets.get_children(), "player_bullet.gd:_process (전체)", measuring)
 		if measuring:
-			_record("block.gd:_process (전체)", t1 - t)
-			_record("스크립트 합계", t1 - t0)
-			block_counts.append(blocks.size())
-			physics_ms.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+			_record("스크립트 합계", Time.get_ticks_usec() - t0)
+			enemy_counts.append(enemies.size())
+			bullet_counts.append(ebs.size())
 
 	var total_avg := _avg(samples["스크립트 합계"])
 	var rows := []
@@ -73,25 +83,18 @@ func _run() -> void:
 		rows.append({"name": key, "avg_us": avg, "max_us": _max(arr), "share": avg / total_avg * 100.0 if total_avg > 0 else 0.0})
 	rows.sort_custom(func(a, b): return a.avg_us > b.avg_us)
 
-	var max_blocks := 0
-	var sum_blocks := 0
-	for c in block_counts:
-		max_blocks = maxi(max_blocks, c)
-		sum_blocks += c
-	var phys_avg := 0.0
-	for v in physics_ms:
-		phys_avg += v
-	phys_avg /= maxf(1.0, physics_ms.size())
-
-	print("함수별 프레임 시간 (%d프레임, 시드 %d, 시작 %.0f초)" % [FRAMES, SEED, START_ELAPSED])
+	var e_avg := _avg_i(enemy_counts)
+	var b_avg := _avg_i(bullet_counts)
+	print("함수별 프레임 시간 (%d프레임, 시드 %d, 시작 %.0f초, 플레이어 무적·발사 안 함)" % [FRAMES, SEED, START_ELAPSED])
 	for r in rows:
-		print("  %-28s 평균 %7.1f µs   최대 %6d µs   비중 %5.1f%%" % [r.name, r.avg_us, r.max_us, r.share])
+		print("  %-36s 평균 %7.1f µs   최대 %6d µs   비중 %5.1f%%" % [r.name, r.avg_us, r.max_us, r.share])
 	print("  스크립트 합계 평균 %.1f µs (60FPS 한 프레임 예산 16667 µs)" % total_avg)
-	print("  블록 수 평균 %.1f / 최대 %d" % [float(sum_blocks) / block_counts.size(), max_blocks])
+	print("  적 수 평균 %.1f / 최대 %d, 적 총알 수 평균 %.1f / 최대 %d" % [e_avg, _max_i(enemy_counts), b_avg, _max_i(bullet_counts)])
 	print("BENCH_JSON ", JSON.stringify({
 		"frames": FRAMES, "seed": SEED, "start_elapsed": START_ELAPSED,
-		"functions": rows, "script_total_avg_us": total_avg, "physics_avg_ms": phys_avg,
-		"blocks_avg": float(sum_blocks) / block_counts.size(), "blocks_max": max_blocks,
+		"functions": rows, "script_total_avg_us": total_avg,
+		"enemies_avg": e_avg, "enemies_max": _max_i(enemy_counts),
+		"enemy_bullets_avg": b_avg, "enemy_bullets_max": _max_i(bullet_counts),
 		"bottleneck": rows[0].name if rows.size() > 0 else ""}))
 	finish()
 
@@ -106,6 +109,22 @@ func _avg(arr: PackedInt64Array) -> float:
 
 
 func _max(arr: PackedInt64Array) -> int:
+	var m := 0
+	for v in arr:
+		m = maxi(m, v)
+	return m
+
+
+func _avg_i(arr: PackedInt32Array) -> float:
+	if arr.is_empty():
+		return 0.0
+	var s := 0
+	for v in arr:
+		s += v
+	return float(s) / arr.size()
+
+
+func _max_i(arr: PackedInt32Array) -> int:
 	var m := 0
 	for v in arr:
 		m = maxi(m, v)

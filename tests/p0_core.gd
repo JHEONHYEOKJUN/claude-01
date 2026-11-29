@@ -1,37 +1,65 @@
 extends "res://tests/lib/test_case.gd"
-## P0: 깨지면 게임이 안 되는 핵심 흐름. 충돌 → 게임 오버 → 재시작.
+## P0: 깨지면 게임이 안 되는 핵심 흐름.
+## 발사 → 적 처치·점수 / 적 총알 → 체력 감소·무적 / 체력 0 → 게임 오버 → 재시작.
 
 
 func _run() -> void:
 	var main := make_main(1234)
-	await wait_frames(5)
-	check(not main.game_over, "[P0] 시작 시 게임 오버 아님")
-	check(not main.game_over_panel.visible, "[P0] 시작 시 게임 오버 화면 숨김")
-
-	# 플레이어 바로 위에 블록을 하나 떨어뜨린다.
 	main.spawn_timer.stop()
-	var b: Node = main.BlockScene.instantiate()
-	b.setup(Vector2(60, 30), Color.RED, 400.0)
-	b.position = main.player.position - Vector2(0, 120)
-	main.blocks.add_child(b)
+	await wait_frames(2)
+	check(not main.game_over, "[P0] 시작 시 게임 오버 아님")
+	check(main.player.hp == 3, "[P0] 시작 체력 3")
+	check(main.hp_label.text == "HP  3/3", "[P0] 체력 표시 (%s)" % main.hp_label.text)
 
+	# 1) 발사해서 바로 위의 A형 적을 잡는다
+	var e: Node = main._spawn_enemy("A")
+	e.position = main.player.position - Vector2(0, 200)
+	e.fire_cd = 999.0  # 이 테스트에서는 쏘지 않게
+	e.speed = 0.0
+	var score_before: float = main.score
+	Input.action_press("fire")
 	var frames := 0
-	while not main.game_over and frames < 200:
+	while is_instance_valid(e) and frames < 60:
 		await process_frame
 		frames += 1
-	check(main.game_over, "[P0] 블록에 맞으면 게임 오버 (%d프레임)" % frames)
-	check(main.game_over_panel.visible, "[P0] 게임 오버 화면 표시")
-	check(main.blocks.process_mode == Node.PROCESS_MODE_DISABLED, "[P0] 게임 오버 시 블록 멈춤")
+	Input.action_release("fire")
+	check(not is_instance_valid(e), "[P0] 발사로 적 처치 (%d프레임)" % frames)
+	check(main.kills == 1, "[P0] 처치 수 1")
+	check(main.score - score_before >= 100.0, "[P0] 처치 점수 +100 (%.0f)" % (main.score - score_before))
 
+	# 2) 적 총알에 맞으면 체력 1 감소, 무적 중에는 더 안 줄어든다
+	var p: Area2D = main.player
+	spawn_enemy_bullet(main, p.position - Vector2(0, 60), Vector2(0, 400))
+	frames = 0
+	while p.hp == 3 and frames < 60:
+		await process_frame
+		frames += 1
+	check(p.hp == 2, "[P0] 적 총알에 맞으면 체력 2")
+	check(p.invuln > 0.0, "[P0] 맞은 직후 무적")
+	spawn_enemy_bullet(main, p.position - Vector2(0, 40), Vector2(0, 400))
+	await wait_frames(20)
+	check(p.hp == 2, "[P0] 무적 중에는 체력 그대로")
+
+	# 3) 무적이 끝난 뒤 두 번 더 맞으면 게임 오버
+	for i in 2:
+		await wait_frames(int(p.invuln_time * 60) + 5)
+		spawn_enemy_bullet(main, p.position - Vector2(0, 40), Vector2(0, 400))
+		await wait_frames(20)
+	check(p.hp == 0, "[P0] 세 번 맞으면 체력 0")
+	check(main.game_over, "[P0] 체력 0이면 게임 오버")
+	check(main.game_over_panel.visible, "[P0] 게임 오버 화면 표시")
+	check(main.enemies.process_mode == Node.PROCESS_MODE_DISABLED, "[P0] 게임 오버 시 적 멈춤")
 	var score_at_over: float = main.score
 	await wait_frames(30)
 	check(is_equal_approx(main.score, score_at_over), "[P0] 게임 오버 후 점수 고정")
 
+	# 4) 재시작
 	main._reset()
 	await wait_frames(2)
 	check(not main.game_over, "[P0] 재시작하면 게임 오버 해제")
-	check(main.blocks.get_child_count() == 0, "[P0] 재시작하면 블록 비움")
+	check(main.player.hp == 3, "[P0] 재시작하면 체력 3")
+	check(main.enemies.get_child_count() == 0 and main.enemy_bullets.get_child_count() == 0, "[P0] 재시작하면 적·총알 비움")
 	check(main.best > 0.0, "[P0] 재시작해도 최고 점수 유지 (%d)" % int(main.best))
-	await wait_frames(60)
-	check(main.blocks.get_child_count() > 0, "[P0] 재시작 후 블록 다시 생성")
+	await wait_frames(90)
+	check(main.enemies.get_child_count() > 0, "[P0] 재시작 후 적 다시 생성")
 	finish()
