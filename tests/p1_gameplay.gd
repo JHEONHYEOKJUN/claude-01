@@ -23,7 +23,129 @@ func _run() -> void:
 	await _test_determinism()
 	await _test_sounds()
 	await _test_fx()
+	await _test_subweapon()
+	await _test_boss_backdrop_and_flash()
 	finish()
+
+
+## 보조무기: 단계별 주무기 갈래·포드 수, 유도탄 발사, 유도, 명중, 맞으면 포드 감소
+func _test_subweapon() -> void:
+	var main := _fresh()
+	await wait_frames(1)
+	var p: Area2D = main.player
+	var want := [[0, 1, 0], [1, 2, 0], [2, 2, 1], [3, 2, 3]]
+	for w in want:
+		p.shot_level = w[0]
+		p.update_pods()
+		var vis := 0
+		for pod in p.pods:
+			if pod.visible:
+				vis += 1
+		check(p.SHOT_PATTERNS[w[0]].size() == w[1] and vis == w[2], "[P1] %d단계: 주무기 %d갈래 + 포드 %d개" % [w[0], w[1], w[2]])
+	check(p.pods[0].texture != null and p.pods[0].texture.resource_path.ends_with("pod.png"), "[P1] 포드 그림")
+
+	# 포드 3개, 1.2초 동안 쏘면 유도탄이 약 6발(포드당 0.6초에 1발)
+	p.shot_level = 3
+	p.update_pods()
+	var missiles := 0
+	var seen := {}
+	Input.action_press("fire")
+	for i in 72:
+		await process_frame
+		for b in main.player_bullets.get_children():
+			if b.get_script() == load("res://homing_missile.gd") and not seen.has(b.get_instance_id()):
+				seen[b.get_instance_id()] = true
+				missiles += 1
+	Input.action_release("fire")
+	check(missiles >= 5 and missiles <= 7, "[P1] 포드 3개 1.2초에 유도탄 %d발" % missiles)
+	for b in main.player_bullets.get_children():
+		b.queue_free()
+	await wait_frames(1)
+
+	# 유도: 옆에 있는 적을 향해 휘어 날아가 맞힌다
+	var e: Node = main._spawn_enemy("C", "turret")
+	e.set_process(false)
+	e.position = Vector2(p.position.x + 300, p.position.y - 250)
+	var hp0: int = e.hp
+	var m: Node = main.HomingMissileScene.instantiate()
+	m.position = p.position + Vector2(0, -20)
+	main.player_bullets.add_child(m)
+	var turned := false
+	for i in 120:
+		await process_frame
+		if is_instance_valid(m) and m.velocity.x > 50.0:
+			turned = true
+		if not is_instance_valid(m):
+			break
+	check(turned, "[P1] 유도탄이 적 쪽으로 휨")
+	check(not is_instance_valid(e) or e.hp < hp0, "[P1] 유도탄이 적에 명중 (체력 %d → %d)" % [hp0, e.hp if is_instance_valid(e) else 0])
+
+	# 쫓던 적이 먼저 지워져도 오류 없이 다른 목표로 바뀐다(봇 실전에서 발견한 버그)
+	var e1: Node = main._spawn_enemy("A", "straight")
+	e1.set_process(false)
+	e1.position = Vector2(p.position.x, p.position.y - 300)
+	var e2: Node = main._spawn_enemy("A", "straight")
+	e2.set_process(false)
+	e2.position = Vector2(p.position.x + 250, p.position.y - 300)
+	var m2: Node = main.HomingMissileScene.instantiate()
+	m2.position = p.position + Vector2(0, -20)
+	main.player_bullets.add_child(m2)
+	await wait_frames(3)
+	check(m2.target == e1, "[P1] (준비) 유도탄이 가까운 적을 노림")
+	e1.free()  # 목표가 갑자기 사라짐
+	await wait_frames(15)
+	check(is_instance_valid(m2) and m2.target == e2, "[P1] 목표가 사라지면 다른 적으로 바꿔 쫓음")
+
+	# 맞으면 1단계 내려가며 포드가 1개로
+	p.god_mode = false
+	p.invuln = 0.0
+	spawn_enemy_bullet(main, p.position - Vector2(0, 40), Vector2(0, 400))
+	await wait_frames(20)
+	check(p.shot_level == 2 and p.pod_count() == 1 and p.pods[0].visible and not p.pods[1].visible, "[P1] 맞으면 2단계 → 포드 1개")
+	await _free(main)
+
+
+## 보스전 배경(경고 동안 나타남 → 처치 후 사라짐), 계속 맞아도 보이는 피격 깜빡임
+func _test_boss_backdrop_and_flash() -> void:
+	var main := make_main(2024, true)
+	main.start_stage(4)
+	main.skip_intro()
+	main.spawn_timer.stop()
+	check(main.boss_backdrop.modulate.a == 0.0, "[P1] 잡몹 구간에는 보스 배경 없음")
+	main.stage_time = main.STAGE_LENGTH - 0.05
+	await wait_frames(int(main.WARNING_TIME * 60 / 2))
+	var mid: float = main.boss_backdrop.modulate.a
+	check(mid > 0.2 and mid < 0.8, "[P1] 경고 동안 보스 배경이 서서히 나타남 (%.2f)" % mid)
+	await wait_frames(int(main.WARNING_TIME * 60 / 2) + 10)
+	check(is_equal_approx(main.boss_backdrop.modulate.a, 1.0) and main.boss_backdrop.texture.resource_path.ends_with("boss_bg_4.png"), "[P1] 보스 4 배경 표시")
+	var b: Node = main.boss
+	while b.entering:
+		await process_frame
+	# 매 프레임 맞아도 밝음↔원래가 번갈아 보여야 한다
+	var bright := 0
+	var normal := 0
+	var switches := 0
+	var last_bright := false
+	for i in 60:
+		if b.hp > 5:
+			b.take_hit(1)
+		await process_frame
+		var now_bright: bool = b.modulate.r > 1.5
+		if b.flash > 0.0:
+			continue  # 단계 변화 깜빡임 중에는 세지 않음
+		if now_bright:
+			bright += 1
+		else:
+			normal += 1
+		if now_bright != last_bright:
+			switches += 1
+		last_bright = now_bright
+	check(bright > 3 and normal > 3 and switches >= 6, "[P1] 매 프레임 맞아도 깜빡임이 보임 (밝음 %d, 원래 %d, 바뀜 %d번)" % [bright, normal, switches])
+	b.take_hit(b.hp)
+	await wait_frames(int(main.BACKDROP_OUT_TIME * 60) + 5)
+	check(main.boss_backdrop.modulate.a == 0.0, "[P1] 보스를 잡으면 배경이 사라짐")
+	main.queue_free()
+	await wait_frames(1)
 
 
 ## 적 죽는 폭발, 보스 연쇄 폭발, 화면 흔들림, 경고음 크기
@@ -411,11 +533,12 @@ func _test_powerups() -> void:
 	Input.action_press("fire")
 	await wait_frames(1)
 	Input.action_release("fire")
-	check(main.player_bullets.get_child_count() == 5, "[P1] 3단계면 5갈래 (%d발)" % main.player_bullets.get_child_count())
-	var spread_x := []
+	var mains := 0
 	for b in main.player_bullets.get_children():
-		spread_x.append(signf(b.velocity.x))
-	check(spread_x.has(-1.0) and spread_x.has(1.0), "[P1] 5갈래는 좌우로 퍼짐")
+		if b.get_script() == load("res://player_bullet.gd"):
+			mains += 1
+	check(mains == 2, "[P1] 3단계도 주무기는 2갈래 (%d발)" % mains)
+	check(p.pod_count() == 3 and p.pods[0].visible and p.pods[1].visible and p.pods[2].visible, "[P1] 3단계 = 보조무기 포드 3개")
 	# 연사는 초당 10발 고정: 1초(60프레임) 동안 누르고 있으면 10번 쏜다.
 	await wait_frames(10)
 	var shots_before: int = main.sound_log.count("Shoot")

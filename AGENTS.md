@@ -46,20 +46,21 @@
 - 주요 파일:
   - `main.tscn` / `main.gd`: 진행. 5스테이지, 스테이지마다 시작 글자(2초) → 잡몹 60초 → `WARNING`(2초) → 보스 → `STAGE CLEAR`(2.5초, 체력 가득, 탄 갈래 유지) → 다음 스테이지, 5스테이지 뒤 `ALL CLEAR`. 게임 오버 시 죽은 스테이지 처음부터(점수 0, 탄 갈래 0). 스테이지별 적 종류·움직임·생성 간격·편대·속도 배수는 `STAGES` 표에 있다. `fixed_seed`를 0이 아닌 값으로 주면 결과가 재현된다. 확인·테스트용: `first_stage`, `start_stage(n)`, `skip_intro()`, `skip_to_boss()`.
   - `boss.gd` + `boss.tscn`: 보스 5종. 체력·단계 기준은 `BOSSES`, 단계별 패턴(aimed·fan·ring·spiral)은 `PATTERNS` 표에 있다. 그림은 `art/sprites/bosses/boss_<번호>.png`(Codex).
-  - `player.gd`: 상하좌우 이동, 발사, 체력 3칸과 무적 시간.
+  - `player.gd`: 상하좌우 이동, 발사, 체력 3칸과 무적 시간. 무기 단계(W) 0~3: 1갈래 / 2갈래 / 2갈래 + 유도탄 포드 1 / 2갈래 + 포드 3(`SHOT_PATTERNS`·`POD_COUNTS`). 포드는 `main.tscn`의 `Player/Pods`(그림 `art/sprites/player/pod.png`), 유도탄은 `homing_missile.*`(그림 `missile.png`, 내 총알과 같은 레이어·그룹).
   - `enemy.gd` + `enemy_a/b/c.tscn`: 적 3종(직선형, 조준형, 포대형). 쏘는 방식(pattern)과 움직임(move: 직선, S자, 옆 등장, 돌진, 편대 곡선)이 따로 있다. 종류별 수치는 각 씬의 인스펙터에 있다.
   - 편대 경로: `main.tscn`의 `FormationPaths` 아래 Path2D 곡선(에디터에서 점을 끌어 바꿀 수 있다).
   - `powerup.*`: 파워업 W(탄 갈래)·H(회복)·S(보호막). 연사는 초당 10발 고정(`player.gd`의 `FIRE_INTERVAL`). 아이템 비율은 `main.gd`의 `DROP_WEIGHT`, 탄 갈래 단계는 `player.gd`의 `SHOT_PATTERNS`. 그림은 `art/sprites/items/`.
   - 금색 적: 나올 때 `main.gd`의 `CARRIER_CHANCE` 확률로 정해지고, 금색 적만 아이템을 떨군다. 그림은 `art/sprites/enemies/<이름>_gold.png`(`tools/make_gold.gd`로 원본에서 색만 바꿔 만든다).
   - 적 그림: 움직임마다 다른 그림. 연결은 `main.gd`의 `ENEMY_LOOKS`, 파일은 `art/sprites/enemies/`.
-  - 효과: `explosion.*`(픽셀 폭발 6장면, 그림은 `art/fx/explosion.png`, Codex), `shake_camera.gd`(`main.tscn`의 `Camera`, 화면 흔들림). 크기·연쇄 폭발·흔들림 세기는 `main.gd`의 `FX_SCALE`·`BOSS_FX_*`·`SHAKE_*`. 효과 무작위(`fx_rng`)는 게임과 따로 쓴다.
+  - 효과: `explosion.*`(픽셀 폭발 6장면, 그림은 `art/fx/explosion.png`, Codex), `shake_camera.gd`(`main.tscn`의 `Camera`, 화면 흔들림). 크기·연쇄 폭발·흔들림 세기는 `main.gd`의 `FX_SCALE`·`BOSS_FX_*`·`SHAKE_*`. 효과 무작위(`fx_rng`)는 게임과 따로 쓴다. 맞을 때 깜빡임은 0.05초 밝게 → 최소 0.07초 원래대로(계속 맞아도 보이게, `boss.gd`·`enemy.gd`).
+  - 보스전 배경: `main.tscn`의 `BossBackdrop`, 그림 `art/bg/boss_bg_<스테이지>.png`(Codex). 경고 동안 나타나고 보스를 잡으면 사라진다.
   - 배경: `main.tscn`의 `DeepSpace`(행성·은하, `deep_space.gd`, 게임과 따로 쓰는 무작위) → `Starfield`(CPUParticles2D 3겹).
   - 그림 검사: `tools/sprite_check.gd`(크기·대칭·한 덩어리·잡티), `tools/art_metrics.gd`.
   - `player_bullet.*`, `enemy_bullet.*`: 총알.
   - `input_setup.gd`: 입력 동작(move_left/right/up/down, fire, mute) 등록. 게임과 봇이 같이 쓴다.
   - `audio/*.wav` + `main.tscn`의 `Audio` 노드: 효과음 9종(발사, 적 피격, 폭발, 내 피격, 게임 오버, 재시작, 아이템, 경고, 스테이지 클리어)과 배경음악. 볼륨은 각 AudioStreamPlayer의 `volume_db`로 조절한다. 재생 기록은 `main.sound_log`에 남는다(테스트용).
   - 충돌 레이어: 1 플레이어, 2 적, 3 내 총알, 4 적 총알, 5 파워업.
-- 전투 코드 = `main.*`, `player.*`, `enemy*`, `boss.*`, `player_bullet.*`, `enemy_bullet.*`, `powerup.*`, `explosion.*`, `shake_camera.gd`, `input_setup.gd`.
+- 전투 코드 = `main.*`, `player.*`, `enemy*`, `boss.*`, `player_bullet.*`, `enemy_bullet.*`, `powerup.*`, `explosion.*`, `shake_camera.gd`, `homing_missile.*`, `input_setup.gd`.
 
 ## 3. 검사
 
@@ -111,7 +112,7 @@
 - 실행 파일은 바탕화면 쪽(`Downloads\Godot_v4.7.2-stable_win64.exe`는 콘솔 래퍼만 든 폴더).
 - `_draw()`로만 그리면 에디터에 안 보인다. 화면 요소는 노드로.
 - SceneTree 스크립트에서 `_initialize` 때 붙인 노드는 아직 `_ready` 전이다. 한 프레임 기다린 뒤 쓴다.
-- GDScript: 타입 없는 값은 `:=` 추론이 안 된다(`var x: float = ...`). `const`는 다른 `const`를 담은 딕셔너리를 값으로 못 가진다(`var`로).
+- GDScript: 타입 없는 값은 `:=` 추론이 안 된다(`var x: float = ...`). `const`는 다른 `const`를 담은 딕셔너리를 값으로 못 가진다(`var`로). 이미 지워졌을 수 있는 노드를 받는 함수 인자는 타입을 적지 않는다(타입 검사가 `is_instance_valid`보다 먼저 오류를 냄, 유도탄에서 봇이 발견).
 - `res://` 안의 `.csv`는 번역 파일로 가져간다. 기록 폴더에 `.gdignore`.
 - `--headless` 화면은 1152x**1152**다. 테스트는 첫 프레임 **뒤에** `root.size = Vector2i(1152, 648)`로 맞춘다.
 - 헤드리스(더미 오디오)는 재생했던 소리가 종료 시 `resources still in use at exit`로 남는다(창 모드는 안 남음). 남은 자원이 전부 `res://audio/`일 때만 경고로 본다. 실제 소리는 창 모드에서 `AudioServer.get_bus_peak_volume_left_db`로 잰다.

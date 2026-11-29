@@ -10,6 +10,7 @@ const EnemyBulletScene := preload("res://enemy_bullet.tscn")
 const PowerUpScene := preload("res://powerup.tscn")
 const BossScene := preload("res://boss.tscn")
 const ExplosionScene := preload("res://explosion.tscn")
+const HomingMissileScene := preload("res://homing_missile.tscn")
 ## 적이 죽을 때 폭발 크기(배율). 그림 한 장면이 24px이라 2배면 48px.
 const FX_SCALE := {"A": 2.0, "B": 2.5, "C": 3.0}
 ## 보스 연쇄 폭발: BOSS_FX_COUNT번을 BOSS_FX_GAP초 간격으로, 마지막에 BOSS_FX_FINAL_SCALE배로 한 번 더
@@ -78,6 +79,12 @@ const CELL_OFF := Color(1, 1, 1, 0.15)
 @onready var powerups: Node2D = $PowerUps
 @onready var effects: Node2D = $Effects
 @onready var camera: Camera2D = $Camera
+@onready var boss_backdrop: Sprite2D = $BossBackdrop
+
+## 보스전 배경(res://art/bg/boss_bg_<스테이지>.png): 경고 동안 서서히 나타나고, 보스를 잡으면 사라진다.
+const BACKDROP_OUT_TIME := 1.0
+var backdrop_target := 0.0
+var backdrop_speed := 1.0
 @onready var formation_paths: Node2D = $FormationPaths
 @onready var spawn_timer: Timer = $SpawnTimer
 @onready var score_label: Label = $HUD/ScoreLabel
@@ -132,6 +139,7 @@ func _ready() -> void:
 	else:
 		rng.randomize()
 	player.shoot.connect(_on_player_shoot)
+	player.missile.connect(_on_player_missile)
 	player.damaged.connect(_on_player_damaged)
 	player.died.connect(_on_player_died)
 	player.powered.connect(_on_player_powered)
@@ -187,6 +195,7 @@ func start_stage(n: int, keep_power: bool = true) -> void:
 	player.reset(Vector2(view.x / 2.0, view.y - 60.0))
 	if keep_power:
 		player.shot_level = shot
+		player.update_pods()
 	stage_time = 0.0
 	var every: float = cfg().formation_every
 	next_formation = every if every > 0.0 else INF
@@ -194,6 +203,8 @@ func start_stage(n: int, keep_power: bool = true) -> void:
 	formations.clear()
 	spawn_timer.stop()
 	boss_bar.hide()
+	backdrop_target = 0.0
+	boss_backdrop.modulate.a = 0.0
 	phase = Phase.INTRO
 	phase_timer = INTRO_TIME
 	_show_banner("STAGE %d" % stage)
@@ -218,6 +229,7 @@ func skip_to_boss() -> Node:
 func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("mute"):
 		toggle_mute()
+	boss_backdrop.modulate.a = move_toward(boss_backdrop.modulate.a, backdrop_target, backdrop_speed * delta)
 	if game_over:
 		over_time += delta
 		if over_time > RESTART_DELAY and (Input.is_action_just_pressed("ui_accept") or Input.is_key_pressed(KEY_R)):
@@ -273,11 +285,25 @@ func _begin_warning() -> void:
 	formation_queue.clear()
 	_show_banner("WARNING")
 	play_sfx("Warning")
+	_set_backdrop(true, WARNING_TIME)
+
+
+## 보스전 배경을 secs초 동안 켜거나 끈다. 그림이 없으면 아무 일도 없다.
+func _set_backdrop(on: bool, secs: float) -> void:
+	if on:
+		var path := "res://art/bg/boss_bg_%d.png" % stage
+		if not ResourceLoader.exists(path):
+			return
+		boss_backdrop.texture = load(path)
+	backdrop_target = 1.0 if on else 0.0
+	backdrop_speed = 1.0 / maxf(secs, 0.01)
 
 
 func _spawn_boss() -> Node:
 	phase = Phase.BOSS
 	banner.hide()
+	if backdrop_target < 1.0:
+		_set_backdrop(true, 0.5)  # 경고를 건너뛰고 바로 부른 경우(테스트·확인용)
 	var b := BossScene.instantiate()
 	b.setup(stage, player, cfg().speed)
 	b.position = Vector2(get_viewport_rect().size.x / 2.0, -b.half_size.y * 2.0)
@@ -314,6 +340,7 @@ func _on_boss_died(b: Node, points: int) -> void:
 		spawn_explosion(center + off, fx_rng.randf_range(2.5, 4.0), i * BOSS_FX_GAP)
 	spawn_explosion(center, BOSS_FX_FINAL_SCALE, BOSS_FX_COUNT * BOSS_FX_GAP)
 	camera.shake(SHAKE_BOSS[0], SHAKE_BOSS[1])
+	_set_backdrop(false, BACKDROP_OUT_TIME)
 	play_sfx("StageClear")
 	# 남은 잡몹·총알을 지우고 체력을 채운다(탄 갈래는 그대로).
 	for c in [enemies, enemy_bullets]:
@@ -541,6 +568,13 @@ func _on_player_shoot(shots: Array) -> void:
 		b.velocity = s[1]
 		player_bullets.add_child(b)
 	play_sfx("Shoot")
+
+
+## 보조무기 포드의 유도탄 한 발(내 총알과 같은 상자에 넣는다)
+func _on_player_missile(pos: Vector2) -> void:
+	var m := HomingMissileScene.instantiate()
+	m.position = pos
+	player_bullets.add_child(m)
 
 
 func _on_player_damaged(hp: int) -> void:

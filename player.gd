@@ -1,22 +1,27 @@
 extends Area2D
 ## 플레이어 우주선. 상하좌우 이동(화면 전체), Space/Z 연사, 체력 3칸.
 ## 맞으면 1칸 줄고 잠깐 무적(깜빡임). 적 총알과 적 본체 모두 피해를 준다.
-## 파워업: 탄 갈래(W)는 0~3단계, 맞으면 1단계 내려간다. 체력 회복(H), 보호막(S, 몇 초 동안 피해 없음).
-## 연사 속도는 초당 10발로 고정(2026-11-29 사용자 결정으로 연사 업그레이드 제거).
+## 파워업(W) 단계 0~3, 맞으면 1단계 내려간다(2026-11-29 사용자 결정):
+##   0 = 주무기 1갈래 / 1 = 2갈래 / 2 = 2갈래 + 유도탄 포드 1개 / 3 = 2갈래 + 포드 3개
+## 체력 회복(H), 보호막(S, 몇 초 동안 피해 없음). 연사 속도는 초당 10발로 고정.
 
 signal shoot(shots: Array)  # [[위치, 속도], ...] 한 번 쏠 때의 총알들
+signal missile(pos: Vector2)  # 포드가 유도탄 한 발을 쏨
 signal damaged(hp: int)
 signal died
 signal powered(kind: String, result: String)
 
 const MAX_LEVEL := 3
-## 탄 갈래 단계별 [x 위치 차이, 각도(도)] 목록
+## 주무기 단계별 [x 위치 차이, 각도(도)] 목록
 const SHOT_PATTERNS := [
 	[[0.0, 0.0]],
 	[[-7.0, 0.0], [7.0, 0.0]],
-	[[0.0, -10.0], [0.0, 0.0], [0.0, 10.0]],
-	[[0.0, -20.0], [0.0, -10.0], [0.0, 0.0], [0.0, 10.0], [0.0, 20.0]],
+	[[-7.0, 0.0], [7.0, 0.0]],
+	[[-7.0, 0.0], [7.0, 0.0]],
 ]
+## 단계별 보조무기(유도탄 포드) 수. 포드는 뒤 → 왼쪽 → 오른쪽 순서로 켜진다.
+const POD_COUNTS := [0, 0, 1, 3]
+const POD_TEX := "res://art/sprites/player/pod.png"
 ## 발사 간격(초): 초당 10발 고정
 const FIRE_INTERVAL := 0.1
 
@@ -27,6 +32,7 @@ const FIRE_INTERVAL := 0.1
 @export var bullet_speed := 900.0
 @export var half_size := Vector2(22, 14)
 @export var muzzle_offset := -16.0
+@export var missile_interval := 0.6  ## 포드 하나가 유도탄을 쏘는 간격(초)
 
 var hp := 3
 var shot_level := 0
@@ -37,12 +43,26 @@ var alive := true
 ## 테스트·성능 측정용. 켜면 피해를 받지 않는다.
 var god_mode := false
 
+var pod_cd: Array[float] = [0.0, 0.0, 0.0]
+
 @onready var ship: CanvasItem = $Ship
+@onready var pods: Array[Sprite2D] = [$Pods/Back, $Pods/Left, $Pods/Right]
 @onready var shield_vis: CanvasItem = $Shield
 
 
 func _ready() -> void:
 	area_entered.connect(_on_area_entered)
+	# 포드 그림: Codex 그림이 있으면 쓰고, 없으면 작은 하늘색 사각형
+	var tex: Texture2D = null
+	if ResourceLoader.exists(POD_TEX):
+		tex = load(POD_TEX)
+	else:
+		var img := Image.create(5, 5, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0.35, 0.85, 1.0))
+		tex = ImageTexture.create_from_image(img)
+	for p in pods:
+		p.texture = tex
+	update_pods()
 
 
 func reset(start_pos: Vector2) -> void:
@@ -55,7 +75,23 @@ func reset(start_pos: Vector2) -> void:
 	alive = true
 	ship.visible = true
 	shield_vis.visible = false
+	update_pods()
 	set_process(true)
+
+
+## 지금 단계에 켜져 있는 포드 수
+func pod_count() -> int:
+	return POD_COUNTS[shot_level]
+
+
+## 단계에 맞게 포드를 켜고 끈다. 새로 켜진 포드는 발사 시간을 엇갈리게 맞춘다.
+func update_pods() -> void:
+	var n := pod_count()
+	for i in pods.size():
+		var on := i < n
+		if on and not pods[i].visible:
+			pod_cd[i] = missile_interval * float(i) / 3.0
+		pods[i].visible = on
 
 
 func fire_interval() -> float:
@@ -77,6 +113,14 @@ func _process(delta: float) -> void:
 			var v := Vector2.UP.rotated(deg_to_rad(p[1])) * bullet_speed
 			shots.append([position + Vector2(p[0], muzzle_offset), v])
 		shoot.emit(shots)
+
+	# 보조무기: 켜진 포드마다 missile_interval초에 한 발(발사 키를 누르고 있을 때만)
+	var firing := Input.is_action_pressed("fire")
+	for i in pod_count():
+		pod_cd[i] -= delta
+		if firing and pod_cd[i] <= 0.0:
+			pod_cd[i] = missile_interval
+			missile.emit(pods[i].global_position + Vector2(0, -8))
 
 	if shield > 0.0:
 		shield -= delta
@@ -106,6 +150,7 @@ func apply_powerup(kind: String) -> String:
 			if shot_level >= MAX_LEVEL:
 				return "max"
 			shot_level += 1
+			update_pods()
 			return "up"
 		"H":
 			if hp >= max_hp:
@@ -138,6 +183,7 @@ func _take_hit(area: Area2D) -> void:
 		return
 	hp -= 1
 	shot_level = maxi(0, shot_level - 1)
+	update_pods()
 	invuln = invuln_time
 	if area.is_in_group("enemy_bullet"):
 		area.queue_free()

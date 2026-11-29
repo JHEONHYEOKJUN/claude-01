@@ -72,7 +72,12 @@ var target: Node2D
 var entering := true
 var dead := false
 var t := 0.0
-var flash := 0.0
+var flash := 0.0  ## 단계 변화 깜빡임 남은 시간
+const HIT_ON := 0.05
+const HIT_OFF := 0.07
+const HIT_COLOR := Color(2.4, 2.4, 2.4)
+var hit_on := 0.0  ## 맞아서 밝게 보이는 남은 시간
+var hit_cd := 0.0  ## 다음 맞을 때 깜빡임까지 남은 시간
 var half_size := Vector2(40, 28)
 var half_width := 32.0  ## 봇·충돌 판단용(그림 폭 절반보다 조금 작게)
 var velocity := Vector2.ZERO
@@ -140,11 +145,14 @@ func _process(delta: float) -> void:
 		_fire_patterns(delta)
 	velocity = (position - old) / maxf(delta, 0.0001)
 
+	hit_on -= delta
+	hit_cd -= delta
 	if flash > 0.0:
+		# 단계가 바뀔 때의 긴 깜빡임이 맞을 때 깜빡임보다 우선
 		flash -= delta
 		modulate = Color(2.2, 2.2, 2.2) if int(flash * 20.0) % 2 == 0 else Color.WHITE
-		if flash <= 0.0:
-			modulate = Color.WHITE
+	else:
+		modulate = HIT_COLOR if hit_on > 0.0 else Color.WHITE
 
 
 ## half_size는 화면 기준 절반 크기(원본 크기 × 2배 ÷ 2 = 원본 크기)
@@ -211,6 +219,14 @@ func _on_area_entered(area: Area2D) -> void:
 		take_hit()
 
 
+## 맞을 때 깜빡임: HIT_ON초 밝게, 그 뒤 최소 HIT_OFF초는 원래대로 둔다.
+## 계속 맞아도(5갈래·유도탄 동시 명중) 밝은 상태로 붙어 있지 않고 눈에 보이게 깜빡인다.
+func _hit_flash() -> void:
+	if hit_cd <= 0.0:
+		hit_on = HIT_ON
+		hit_cd = HIT_ON + HIT_OFF
+
+
 func take_hit(amount: int = 1) -> void:
 	if dead or entering:
 		return
@@ -222,6 +238,7 @@ func take_hit(amount: int = 1) -> void:
 		queue_free()
 		return
 	damaged.emit(self)
+	_hit_flash()
 	var thresholds: Array = BOSSES[boss_id].phases
 	var p := 0
 	for i in thresholds.size():

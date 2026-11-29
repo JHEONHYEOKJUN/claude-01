@@ -49,6 +49,12 @@ color = Color(0.07, 0.08, 0.13, 1)
 [node name="DeepSpace" type="Node2D" parent="."]
 script = ExtResource("12_deep")
 
+[node name="BossBackdrop" type="Sprite2D" parent="."]
+modulate = Color(1, 1, 1, 0)
+texture_filter = 1
+position = Vector2(576, 324)
+scale = Vector2(4, 4)
+
 [node name="Starfield" type="Node2D" parent="." unique_id=1918762872]
 
 [node name="Far" type="CPUParticles2D" parent="Starfield" unique_id=1712348626]
@@ -139,6 +145,26 @@ polygon = PackedVector2Array(26, 0, 25.11, 6.73, 22.52, 13, 18.38, 18.38, 13, 22
 texture_filter = 1
 scale = Vector2(2, 2)
 texture = ExtResource("3_ship")
+
+[node name="Pods" type="Node2D" parent="Player"]
+
+[node name="Back" type="Sprite2D" parent="Player/Pods"]
+visible = false
+texture_filter = 1
+position = Vector2(0, 30)
+scale = Vector2(2, 2)
+
+[node name="Left" type="Sprite2D" parent="Player/Pods"]
+visible = false
+texture_filter = 1
+position = Vector2(-38, 10)
+scale = Vector2(2, 2)
+
+[node name="Right" type="Sprite2D" parent="Player/Pods"]
+visible = false
+texture_filter = 1
+position = Vector2(38, 10)
+scale = Vector2(2, 2)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Player" unique_id=2005722841]
 position = Vector2(0, 4)

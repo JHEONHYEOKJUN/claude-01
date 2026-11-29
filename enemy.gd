@@ -62,6 +62,7 @@ var windup := 0.0
 var t_alive := 0.0
 var dead := false
 var flash := 0.0
+var hit_cd := 0.0  ## 다음 맞을 때 깜빡임까지 남은 시간
 
 
 ## main이 move를 정한 뒤 부른다. rng는 main의 것을 같이 써서 판이 재현되게 한다.
@@ -125,6 +126,7 @@ func _process(delta: float) -> void:
 		fire_cd = fire_interval
 		_fire()
 
+	hit_cd -= delta
 	if flash > 0.0:
 		flash -= delta
 		modulate = Color(2.5, 2.5, 2.5) if flash > 0.0 else Color.WHITE
@@ -212,7 +214,10 @@ func take_hit() -> void:
 	if dead:
 		return
 	hp -= 1
-	flash = 0.06
+	# 맞을 때 깜빡임: 0.05초 밝게, 그 뒤 최소 0.07초는 원래대로(계속 맞아도 깜빡임이 보이게)
+	if hit_cd <= 0.0:
+		flash = 0.05
+		hit_cd = 0.12
 	if hp <= 0:
 		dead = true
 		died.emit(self, points)
