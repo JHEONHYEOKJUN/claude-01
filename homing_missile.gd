@@ -54,6 +54,8 @@ func _alive(n) -> bool:
 		return false
 	if n.get("dead") == true:
 		return false
+	if n.get("shielded") == true:  # 닫힌 대형 보스 코어는 노리지 않는다(부위부터)
+		return false
 	if n.is_in_group("boss") and n.get("entering") == true:
 		return false
 	return true

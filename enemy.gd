@@ -47,8 +47,10 @@ var side_dir := 1.0
 var curve: Curve2D
 var path_progress := 0.0
 var formation_group := 0
-## 아이템을 가진 적(금색으로 보이고, 잡으면 반드시 아이템을 떨군다). main이 생성할 때 정한다.
+## 아이템을 가진 적(main의 CARRIERS 표로 정해진 적만). 그림은 같고 둘레를 도는 빛 알갱이(CarrierGlow)로 보인다.
+## 잡으면 item을 떨군다.
 var carrier := false
+var item := ""
 
 var hp := 0
 var velocity := Vector2.ZERO
@@ -83,10 +85,17 @@ func _ready() -> void:
 	area_entered.connect(_on_area_entered)
 
 
-## 움직임·금색 여부에 맞는 그림으로 바꾼다. 그림이 없으면 씬에 있는 기본 그림을 그대로 쓴다.
+## 움직임에 맞는 그림으로 바꾼다. 그림이 없으면 씬에 있는 기본 그림을 그대로 쓴다.
 func set_look(tex: Texture2D) -> void:
 	if tex != null:
 		($Visual as Sprite2D).texture = tex
+
+
+## 아이템을 가진 적으로 만든다(빛 알갱이 켜기).
+func set_carrier(item_kind: String) -> void:
+	carrier = true
+	item = item_kind
+	$CarrierGlow.show()
 
 
 func _process(delta: float) -> void:

@@ -65,7 +65,12 @@ func _run() -> void:
 		t1 = Time.get_ticks_usec()
 		if measuring: _record("main.gd:_spawn_enemy", t1 - t)
 
-		_manual(main.bosses.get_children(), "boss.gd:_process (탄막 포함)", measuring)
+		# 대형 보스는 본체(big_boss.gd)와 부위·코어(boss_part.gd, "boss" 그룹)를 같이 잰다.
+		var boss_nodes: Array = main.bosses.get_children()
+		for bn in get_nodes_in_group("boss"):
+			if not boss_nodes.has(bn):
+				boss_nodes.append(bn)
+		_manual(boss_nodes, "보스 본체·부위·코어 _process (탄막 포함)", measuring)
 		var enemies: Array = main.enemies.get_children()
 		_manual(enemies, "enemy.gd:_process (전체, 발사 포함)", measuring)
 		var ebs: Array = main.enemy_bullets.get_children()
@@ -88,7 +93,7 @@ func _run() -> void:
 
 	var e_avg := _avg_i(enemy_counts)
 	var b_avg := _avg_i(bullet_counts)
-	print("함수별 프레임 시간 (%d프레임, 시드 %d, 보스 5 3단계 탄막, 플레이어 무적·발사 안 함)" % [FRAMES, SEED])
+	print("함수별 프레임 시간 (%d프레임, 시드 %d, 대형 보스 5 코어 화남, 플레이어 무적·발사 안 함)" % [FRAMES, SEED])
 	for r in rows:
 		print("  %-36s 평균 %7.1f µs   최대 %6d µs   비중 %5.1f%%" % [r.name, r.avg_us, r.max_us, r.share])
 	print("  스크립트 합계 평균 %.1f µs (60FPS 한 프레임 예산 16667 µs)" % total_avg)

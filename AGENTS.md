@@ -44,13 +44,15 @@
 - 엔진: Godot 4.7.2. 실행 파일은 `$env:GODOT_PATH`를 쓰고, 없으면 `C:\Users\winte\OneDrive\Desktop\Godot_v4.7.2-stable_win64.exe`.
 - 화면 요소는 **씬의 노드로 구성**한다. 코드로 그리는 `_draw()`는 쓰지 않는다.
 - 주요 파일:
-  - `main.tscn` / `main.gd`: 진행. 5스테이지, 스테이지마다 시작 글자(2초) → 잡몹 60초 → `WARNING`(2초) → 보스 → `STAGE CLEAR`(2.5초, 체력 가득, 탄 갈래 유지) → 다음 스테이지, 5스테이지 뒤 `ALL CLEAR`. 오락실식(이어하기 없음): 로비 → 게임 → 결과창 → 로비, 새 판은 항상 1스테이지·점수 0·탄 갈래 0. 화면 상태는 `screen`(LOBBY·PLAY·RESULTS), 판 끝은 `_finish_run()`. 스테이지별 적 종류·움직임·생성 간격·편대·속도 배수는 `STAGES` 표에 있다. `fixed_seed`를 0이 아닌 값으로 주면 결과가 재현된다. 확인·테스트용: `first_stage`, `start_stage(n)`, `skip_intro()`, `skip_to_boss()`.
-  - `boss.gd` + `boss.tscn`: 보스 5종. 체력·단계 기준은 `BOSSES`, 단계별 패턴(aimed·fan·ring·spiral)은 `PATTERNS` 표에 있다. 그림은 `art/sprites/bosses/boss_<번호>.png`(Codex).
+  - `main.tscn` / `main.gd`: 진행. 5스테이지, 스테이지마다 시작 글자(2초) → 잡몹 30초 → 중간보스 → 잡몹 30초 → `WARNING`(2초) → 대형 보스 → `STAGE CLEAR`(2.5초, 체력 가득, 탄 갈래 유지) → 다음 스테이지, 5스테이지 뒤 `ALL CLEAR`. 오락실식(이어하기 없음): 로비 → 게임 → 결과창 → 로비, 새 판은 항상 1스테이지·점수 0·탄 갈래 0. 화면 상태는 `screen`(LOBBY·PLAY·RESULTS), 판 끝은 `_finish_run()`. 스테이지별 적 종류·움직임·생성 간격·편대·속도 배수는 `STAGES` 표에 있다. `fixed_seed`를 0이 아닌 값으로 주면 결과가 재현된다. 확인·테스트용: `first_stage`, `start_stage(n)`, `skip_intro()`, `skip_to_midboss()`, `skip_to_boss()`(중간보스도 지난 것으로 침).
+  - `boss.gd` + `boss.tscn`: **중간보스** 5종(옛 스테이지 보스). 표 `BOSSES`·`PATTERNS`는 원래 값이고, 중간보스로 쓸 때 체력 `MID_HP_RATIO`(0.6)배·마지막 단계 없음. 그림은 `art/sprites/bosses/boss_<번호>.png`(Codex).
+  - `big_boss.gd` + `big_boss.tscn`: **대형 보스** 5종(스테이지 끝). 본체(Body)가 화면 가로를 꽉 채우고 위쪽에서 출렁인다(맞아도 피해 없음, 부딪히면 피해). 부위(`boss_part.*`, 떠 있는 포대, 각자 체력·탄막, 부수면 500점)를 다 부수면 가운데 코어가 열리고(그 전에는 총알이 튕김) 코어를 잡으면 처치. 코어 체력 절반 이하면 더 자주 쏜다. 수치·부위 자리·탄막은 `BIG_BOSSES` 표, 코어 탄막은 중간보스 표의 마지막 단계. 그림 `art/sprites/bigboss/body_<n>.png`(576x80, 화면 2배)·`part_<n>.png`·`core_<n>_closed/open.png`(Codex). 확인·테스트용 `arrive_now()`·`debug_break_parts()`·`take_hit(n)`(부위부터 차례로).
+  - 탄막 패턴(aimed·fan·ring·spiral·down)은 `pattern_runner.gd` 한 곳에서 실행한다(중간보스·부위·코어·본체 포가 같이 씀).
   - `player.gd`: 상하좌우 이동, 발사, 체력 3칸과 무적 시간. 무기 단계(W) 0~3: 1갈래 / 2갈래 / 2갈래 + 유도탄 포드 1 / 2갈래 + 포드 3(`SHOT_PATTERNS`·`POD_COUNTS`). 포드는 `main.tscn`의 `Player/Pods`(우주선 둘레를 반지름 `orbit_radius`·`orbit_period`초에 한 바퀴 돈다)(그림 `art/sprites/player/pod.png`), 유도탄은 `homing_missile.*`(그림 `missile.png`, 내 총알과 같은 레이어·그룹).
   - `enemy.gd` + `enemy_a/b/c.tscn`: 적 3종(직선형, 조준형, 포대형). 쏘는 방식(pattern)과 움직임(move: 직선, S자, 옆 등장, 돌진, 편대 곡선)이 따로 있다. 종류별 수치는 각 씬의 인스펙터에 있다.
   - 편대 경로: `main.tscn`의 `FormationPaths` 아래 Path2D 곡선(에디터에서 점을 끌어 바꿀 수 있다).
-  - `powerup.*`: 파워업 W(탄 갈래)·H(회복)·S(보호막). 연사는 초당 10발 고정(`player.gd`의 `FIRE_INTERVAL`). 아이템 비율은 `main.gd`의 `DROP_WEIGHT`, 탄 갈래 단계는 `player.gd`의 `SHOT_PATTERNS`. 그림은 `art/sprites/items/`.
-  - 금색 적: 나올 때 `main.gd`의 `CARRIER_CHANCE` 확률로 정해지고, 금색 적만 아이템을 떨군다. 그림은 `art/sprites/enemies/<이름>_gold.png`(`tools/make_gold.gd`로 원본에서 색만 바꿔 만든다).
+  - `powerup.*`: 파워업 캡슐 W(탄 갈래)·H(회복)·S(보호막, 켜지면 `main.tscn`의 `Player/Shield` 방패 모양 빛). 연사는 초당 10발 고정(`player.gd`의 `FIRE_INTERVAL`), 탄 갈래 단계는 `player.gd`의 `SHOT_PATTERNS`. 그림은 `art/sprites/items/`(같은 캡슐 + 안의 상징, Codex). 대형 보스가 떨군 것은 `magnet`으로 나에게 끌려온다.
+  - 아이템 드롭(갤러그식, 무작위 없음): 스테이지마다 `main.gd`의 `CARRIERS` 표(시각·위치·종류·움직임·아이템)대로 나온 적만 아이템을 갖는다. 그림은 보통 적과 같고 둘레를 도는 빛 알갱이(`carrier_glow.*`)로 보인다. 중간보스·대형 보스는 반드시 W(`BOSS_DROP`) 1개.
   - 적 그림: 움직임마다 다른 그림. 연결은 `main.gd`의 `ENEMY_LOOKS`, 파일은 `art/sprites/enemies/`.
   - 효과: `explosion.*`(픽셀 폭발 6장면, 그림은 `art/fx/explosion.png`, Codex), `shake_camera.gd`(`main.tscn`의 `Camera`, 화면 흔들림). 크기·연쇄 폭발·흔들림 세기는 `main.gd`의 `FX_SCALE`·`BOSS_FX_*`·`SHAKE_*`. 효과 무작위(`fx_rng`)는 게임과 따로 쓴다. 맞을 때 깜빡임은 0.05초 밝게 → 최소 0.07초 원래대로(계속 맞아도 보이게, `boss.gd`·`enemy.gd`).
   - 보스전 배경: `main.tscn`의 `BossBackdrop`, 그림 `art/bg/boss_bg_<스테이지>.png`(Codex). 경고 동안 나타나고 보스를 잡으면 사라진다.
@@ -62,7 +64,7 @@
   - 저장: 순위표 `records.gd`(`user://records.json`, 10위까지, 같은 점수는 먼저 낸 기록이 위, 0점 제외), 설정 `game_settings.gd`(`user://settings.cfg`). 경로는 `main`의 `records_path`·`settings_path`.
   - `audio/*.wav` + `main.tscn`의 `Audio` 노드: 효과음 9종(발사, 적 피격, 폭발, 내 피격, 게임 오버, 시작음(Restart), 아이템, 경고, 스테이지 클리어)과 배경음악(보통 `BGM`, 보스전 `BossBGM` 공통 1곡). 소리마다 크기는 각 AudioStreamPlayer의 `volume_db`, 설정 화면 음량은 버스(`default_bus_layout.tres`의 `Music`·`SFX`)로 조절한다. 재생 기록은 `main.sound_log`에 남는다(테스트용).
   - 충돌 레이어: 1 플레이어, 2 적, 3 내 총알, 4 적 총알, 5 파워업.
-- 전투 코드 = `main.*`, `player.*`, `enemy*`, `boss.*`, `player_bullet.*`, `enemy_bullet.*`, `powerup.*`, `explosion.*`, `shake_camera.gd`, `homing_missile.*`, `input_setup.gd`.
+- 전투 코드 = `main.*`, `player.*`, `enemy*`, `boss.*`, `player_bullet.*`, `enemy_bullet.*`, `powerup.*`, `explosion.*`, `shake_camera.gd`, `homing_missile.*`, `input_setup.gd`, `big_boss.*`, `boss_part.*`, `pattern_runner.gd`, `carrier_glow.*`.
 
 ## 3. 검사
 
@@ -72,11 +74,11 @@
 | `.\tests\run.ps1 -Stage P0` / `P1` / `all` | 단계를 직접 고른다 |
 | `.\perf\run_bench.ps1` | 성능 측정 + 회귀 비교 + `perf/PERF_LOG.md` 기록 |
 
-- **P0**: 깨지면 게임이 안 되는 것(실행 → 로비 → START, 충돌 → 게임 오버 → 결과창 → 이니셜 → 로비 → 새 판, 스테이지 진행 → 보스 → 클리어 → 다음 스테이지 → 엔딩).
-- **P1**: 게임 전반(HUD, 스테이지별 적, 보스 5종 패턴·단계, 파워업, 화면 밖 정리, 이동 범위, 재현성, 소리, 순위표, 로비·설정·일시정지·결과창).
+- **P0**: 깨지면 게임이 안 되는 것(실행 → 로비 → START, 충돌 → 게임 오버 → 결과창 → 이니셜 → 로비 → 새 판, 스테이지 진행 → 중간보스 → 대형 보스 → 클리어 → 다음 스테이지 → 엔딩).
+- **P1**: 게임 전반(HUD, 스테이지별 적, 중간보스·대형 보스 5종(부위·코어), 아이템 드롭 표, 파워업, 화면 밖 정리, 이동 범위, 재현성, 소리, 순위표, 로비·설정·일시정지·결과창).
 - 테스트의 `make_main()`은 로비 없이(`start_in_lobby = false`) 스테이지 시작 글자(2초)도 건너뛰고 잡몹 구간에서 시작한다. 순위표·설정은 테스트 파일(`user://test_*`)을 매번 비우고 쓴다. 메뉴 조작은 `tap(action)`으로 실제 입력 경로를 탄다.
 - **봇**: 보스(스테이지)마다 플레이어 조작(`move_*`, `fire`)만 쓰는 봇이 스테이지 시작부터 보스를 잡을 때까지 화면 없이 싸운다. 깼는지, 전체·보스전 시간, 잃은 체력, 처치 수를 `tests/results/bot_log.csv`에 남긴다(옛 형식 기록은 `bot_log_until_*.csv`, 블록 게임 시절은 `bot_log_dodge.csv`). 전투 코드가 바뀌면 자동으로 같이 돈다. 보스를 추가하면 `tests/bots/boss_bot.gd`의 `ENCOUNTERS`에 등록한다.
-- 성능 측정 장면은 보스 5 3단계 탄막(적 총알 최다)이다(`perf/scenario.gd`).
+- 성능 측정 장면은 대형 보스 5의 코어가 열려 화난 상태(적 총알 평균 약 200개, 부위 단계는 약 43개)다(`perf/scenario.gd`).
 - 성능을 고친 뒤에는 `perf/regression.gd`로 바꾸기 전과 결과가 같은지 확인한다. 기준을 일부러 바꿀 때만 `-UpdateBaseline`을 쓴다.
 
 ## 4. 역할 나누기
@@ -107,8 +109,8 @@
 - 봇 결과만 믿지 않는다. 가만히 있는 봇과 비교해서 실제로 피하는지 본다.
 - 충돌 콜백(area_entered) 안에서 Area2D를 `add_child`하면 "flushing queries" 오류가 난다. `add_child.call_deferred`를 쓴다. `take_hit()` 직접 호출로는 안 보이고 실제 총알로 잡는 경로에서만 드러났다. 실제 입력·충돌 경로로도 테스트한다.
 - 판정하려고 같은 실행을 한 번 더 돌리지 않는다(결과가 흔들리고 봇 기록이 두 번 쌓임). 필요한 정보(`--verbose`)는 첫 실행에서 같이 받는다.
-- 성능 "가장 무거운 장면"은 짐작하지 말고 잰다. 잡몹 구간(적 총알 9개)보다 보스 5 탄막(113~153개)이 훨씬 무거웠다.
-- `Performance.TIME_PHYSICS_PROCESS`는 `_physics_process`가 없으면 0이다. 의미 없는 값은 보고하지 않는다.
+- 성능 "가장 무거운 장면"은 짐작하지 말고 잰다. 잡몹 구간(적 총알 9개)보다 보스 5 탄막(113~153개)이 훨씬 무거웠다. 대형 보스 때도 부위 단계(43개)보다 코어 화남(200개)이 무거웠다. `Performance.TIME_PHYSICS_PROCESS`는 `_physics_process`가 없으면 0이라 보고하지 않는다.
+- 문턱 바로 앞으로 시간을 옮기는 테스트(예: `MIDBOSS_AT - 0.05`)는 프레임 시간을 더하면 소수 오차로 29.9999에 멈춘다. 1~2프레임 여유를 둔다(3프레임 → 5프레임).
 
 **Godot**
 - 실행 파일은 바탕화면 쪽(`Downloads\Godot_v4.7.2-stable_win64.exe`는 콘솔 래퍼만 든 폴더).
@@ -123,9 +125,8 @@
 - 창 모드 캡처 스크립트는 프레임 수로 기다리면 실제 시간이 훨씬 짧다(수천 FPS). `--fixed-fps 60`으로 돌리거나 시간으로 기다린다.
 
 **Windows·PowerShell**
-- 한글이 든 `.ps1`은 UTF-8 **BOM**으로 저장한다(PowerShell 5.1).
+- 한글이 든 `.ps1`은 UTF-8 **BOM**으로 저장하고(PowerShell 5.1), Bash에서 `powershell.exe`로 부르지 말고 PowerShell 도구로 직접 돌린다(PERF_LOG에 깨진 글자가 기록됨).
 - 한글 텍스트를 외부 프로그램에 파이프로 넘기면 깨진다. 파일 경로로 넘기거나 `$OutputEncoding`을 UTF-8로.
-- 한글을 출력하는 `.ps1`은 Bash에서 `powershell.exe`로 부르지 말고 PowerShell 도구로 직접 돌린다(PERF_LOG에 깨진 글자가 기록됨).
 - PowerShell에서 `claude mcp add ... -- 명령`은 `--`가 사라진다. `.mcp.json`을 직접 쓴다.
 - 내 셸은 로그인 창을 못 띄운다. 첫 `git push` 같은 인증은 터미널 탭(run_in_terminal)에서.
 - 이 PC에는 Python이 없다(`python`은 스토어 안내만 나옴). 파일 고치기는 Edit 도구·perl·sed로.
@@ -134,3 +135,4 @@
 - 쓰기 권한 없이(read-only) 돌면 자기 결과를 검증하지 못해 "통과"라고 해도 틀린다. 항상 직접 실행하고 확대해서 눈으로 본다. 2026-11-29 사용자가 권한을 준 뒤 `sandbox backend`가 `disabled` → `elevated`. 쓰기 모드는 아직 확인 안 함(다음에 넘길 때 실행 기록의 `sandbox:` 값을 본다).
 - 픽셀 도안은 "절반 도안 + 대칭"이면 계속 실패했다(절반 안에 전체를 그림). **전체 폭 도안 + `tools/sprite_check.gd` 검사**로 바꾸니 적·아이템 10장 중 9장, 보스 5장 중 5장이 1회차에 통과했다. 큰 그림(행성·은하)은 **수식 코드**로 받으면 1회에 통과했다.
 - 검사 통과 ≠ 의도대로 그림이다(W·S 상징이 비슷했음). 보고서 첫 줄과 본문이 다를 때도 있다.
+- "명령 실행하지 말고 글로만" 지시면 Codex는 파일도 열지 않는다(2회차가 "파일 내용을 붙여 달라"로 끝남). 고칠 코드·기준 코드는 지시서에 직접 붙인다.

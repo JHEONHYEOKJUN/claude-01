@@ -1,5 +1,5 @@
 extends Node2D
-## 세로 슈팅 게임 진행: 5스테이지. 스테이지마다 60초 잡몹 → 경고 → 보스 → 클리어 → 다음 스테이지.
+## 세로 슈팅 게임 진행: 5스테이지. 스테이지마다 잡몹 30초 → 중간보스 → 잡몹 30초 → 경고 → 대형 보스 → 클리어 → 다음 스테이지.
 ## 5스테이지 보스를 잡으면 ALL CLEAR(엔딩). 스테이지 사이에는 체력이 다 차고 탄 갈래는 유지된다.
 ## 화면 흐름(오락실식, 이어하기 없음): 로비 → 게임(ESC 일시정지) → 결과창(이니셜·순위표) → 로비.
 ## 조작: 방향키/WASD 이동, Space/Z 발사, ESC 일시정지, M 음소거.
@@ -10,7 +10,8 @@ const GameSettings := preload("res://game_settings.gd")
 const PlayerBulletScene := preload("res://player_bullet.tscn")
 const EnemyBulletScene := preload("res://enemy_bullet.tscn")
 const PowerUpScene := preload("res://powerup.tscn")
-const BossScene := preload("res://boss.tscn")
+const BossScene := preload("res://boss.tscn")  ## 중간보스
+const BigBossScene := preload("res://big_boss.tscn")  ## 스테이지 끝 대형 보스
 const ExplosionScene := preload("res://explosion.tscn")
 const HomingMissileScene := preload("res://homing_missile.tscn")
 ## 적이 죽을 때 폭발 크기(배율). 그림 한 장면이 24px이라 2배면 48px.
@@ -19,8 +20,17 @@ const FX_SCALE := {"A": 2.0, "B": 2.5, "C": 3.0}
 const BOSS_FX_COUNT := 8
 const BOSS_FX_GAP := 0.15
 const BOSS_FX_FINAL_SCALE := 6.0
+## 대형 보스는 본체가 넓어서 더 많이 터진다. 중간보스는 조금 적게.
+const BIG_BOSS_FX_COUNT := 16
+const MID_BOSS_FX_COUNT := 5
+## 대형 보스 부위가 부서질 때 폭발 크기
+const PART_FX_SCALE := 3.5
+## 닫힌 코어·본체에 맞아 튕긴 총알 불꽃(크기, 최소 간격 초)
+const SPARK_SCALE := 0.7
+const SPARK_GAP := 0.08
 ## 화면 흔들림 [세기(px), 시간(초)]
 const SHAKE_BOSS := [10.0, 0.6]
+const SHAKE_PART := [6.0, 0.3]
 const SHAKE_HIT := [4.0, 0.25]
 const ENEMY_SCENES := {
 	"A": preload("res://enemy_a.tscn"),
@@ -42,8 +52,10 @@ const STAGES := [
 	{"kinds": {"A": 6, "B": 4, "C": 2}, "moves": {"A": [["straight", 3], ["sway", 3], ["side", 5]], "B": [["aimed", 4], ["dive", 5]], "C": [["turret", 1]]},
 		"spawn": [0.8, 0.6], "formation_every": 15.0, "speed": 1.2},
 ]
-enum Phase { INTRO, MOBS, WARNING, BOSS, CLEAR }
-const STAGE_LENGTH := 60.0  ## 보스가 나오기 전까지 버티는 시간
+## 흐름: INTRO → MOBS(0~30초) → MIDBOSS → MOBS(30~60초) → WARNING → BOSS → CLEAR
+enum Phase { INTRO, MOBS, WARNING, BOSS, CLEAR, MIDBOSS }
+const STAGE_LENGTH := 60.0  ## 보스가 나오기 전까지 잡몹 구간 시간(중간보스와 싸우는 시간은 빼고)
+const MIDBOSS_AT := 30.0  ## 잡몹 구간 몇 초에 중간보스가 나오는지
 const INTRO_TIME := 2.0
 const WARNING_TIME := 2.0
 const CLEAR_TIME := 2.5
@@ -53,16 +65,42 @@ const TIME_SCORE_PER_SEC := 10.0
 ## 편대 비행: A형 5대가 0.35초 간격으로 같은 곡선을 따라간다.
 const FORMATION_SIZE := 5
 const FORMATION_GAP := 0.35
-## 적이 나올 때 아이템을 가질 확률. 가진 적(carrier)은 금색으로 보이고 잡으면 반드시 떨군다.
-const CARRIER_CHANCE := {"A": 0.10, "B": 0.25, "C": 0.70}
-const DROP_WEIGHT := {"W": 50, "H": 25, "S": 25}
-## 종류:움직임 → 적 그림 이름(res://art/sprites/enemies/<이름>.png, 금색은 <이름>_gold.png)
+## 아이템을 가진 적(갤러그식, 무작위 없음): 스테이지마다 정해진 시각(잡몹 구간 초)·위치(화면 폭 비율)·종류·움직임.
+## 가진 적은 그림은 같고 둘레를 도는 빛 알갱이로 보인다. 잡으면 item을 떨군다. 매 판 똑같다.
+const CARRIERS := [
+	[{"t": 5.0, "kind": "A", "move": "sway", "x": 0.25, "item": "W"},
+		{"t": 16.0, "kind": "A", "move": "straight", "x": 0.7, "item": "W"},
+		{"t": 24.0, "kind": "A", "move": "straight", "x": 0.4, "item": "S"},
+		{"t": 38.0, "kind": "A", "move": "sway", "x": 0.6, "item": "W"},
+		{"t": 50.0, "kind": "A", "move": "sway", "x": 0.5, "item": "H"}],
+	[{"t": 5.0, "kind": "B", "move": "aimed", "x": 0.7, "item": "W"},
+		{"t": 16.0, "kind": "A", "move": "sway", "x": 0.3, "item": "W"},
+		{"t": 24.0, "kind": "A", "move": "straight", "x": 0.55, "item": "S"},
+		{"t": 38.0, "kind": "B", "move": "aimed", "x": 0.35, "item": "W"},
+		{"t": 50.0, "kind": "B", "move": "aimed", "x": 0.5, "item": "H"}],
+	[{"t": 5.0, "kind": "C", "move": "turret", "x": 0.5, "item": "W"},
+		{"t": 16.0, "kind": "A", "move": "sway", "x": 0.7, "item": "W"},
+		{"t": 24.0, "kind": "B", "move": "aimed", "x": 0.25, "item": "S"},
+		{"t": 38.0, "kind": "C", "move": "turret", "x": 0.4, "item": "W"},
+		{"t": 50.0, "kind": "A", "move": "sway", "x": 0.6, "item": "H"}],
+	[{"t": 5.0, "kind": "B", "move": "dive", "x": 0.35, "item": "W"},
+		{"t": 16.0, "kind": "C", "move": "turret", "x": 0.6, "item": "W"},
+		{"t": 24.0, "kind": "A", "move": "sway", "x": 0.4, "item": "S"},
+		{"t": 38.0, "kind": "B", "move": "dive", "x": 0.65, "item": "W"},
+		{"t": 50.0, "kind": "B", "move": "dive", "x": 0.5, "item": "H"}],
+	[{"t": 5.0, "kind": "C", "move": "turret", "x": 0.3, "item": "W"},
+		{"t": 16.0, "kind": "B", "move": "dive", "x": 0.7, "item": "W"},
+		{"t": 24.0, "kind": "A", "move": "sway", "x": 0.5, "item": "S"},
+		{"t": 38.0, "kind": "C", "move": "turret", "x": 0.6, "item": "W"},
+		{"t": 50.0, "kind": "B", "move": "dive", "x": 0.4, "item": "H"}],
+]
+## 중간보스·대형 보스가 죽으면 반드시 떨구는 아이템
+const BOSS_DROP := "W"
+## 종류:움직임 → 적 그림 이름(res://art/sprites/enemies/<이름>.png)
 const ENEMY_LOOKS := {
 	"A:straight": "a_straight", "A:sway": "a_sway", "A:side": "a_side", "A:path": "a_path",
 	"B:aimed": "b_aimed", "B:dive": "b_dive", "C:turret": "c_turret",
 }
-## 금색 그림이 아직 없을 때 대신 쓰는 금색 물들이기
-const GOLD_TINT := Color(1.7, 1.35, 0.45)
 ## 보스 총알은 잡몹 총알과 같은 그림에 분홍빛을 더한다.
 const BOSS_BULLET_TINT := Color(1.5, 0.75, 1.4)
 const PICKUP_SCORE := 50
@@ -142,6 +180,9 @@ var next_formation := INF
 var formation_queue: Array = []  # [{t, path, group}] (t는 stage_time 기준)
 var formations := {}  # group -> 처치 수
 var formation_id := 0
+var mid_done := false  ## 이번 스테이지 중간보스를 잡았는지
+var carrier_index := 0  ## 이번 스테이지 CARRIERS 중 다음에 나올 것
+var _spark_cd := 0.0
 ## 재생한 소리 이름 기록(테스트용). 화면 없는 실행에서도 어떤 소리가 났는지 확인할 수 있다.
 var sound_log: Array[String] = []
 
@@ -317,6 +358,8 @@ func start_stage(n: int, keep_power: bool = true) -> void:
 	next_formation = every if every > 0.0 else INF
 	formation_queue.clear()
 	formations.clear()
+	mid_done = false
+	carrier_index = 0
 	spawn_timer.stop()
 	boss_bar.hide()
 	backdrop_target = 0.0
@@ -334,19 +377,29 @@ func skip_intro() -> void:
 		_begin_mobs()
 
 
-## 잡몹 구간을 건너뛰고 바로 보스를 부른다(테스트·확인용).
+## 잡몹 구간을 건너뛰고 바로 대형 보스를 부른다(테스트·확인용). 중간보스도 지난 것으로 친다.
 func skip_to_boss() -> Node:
 	if phase == Phase.INTRO:
 		_begin_mobs()
 	spawn_timer.stop()
 	formation_queue.clear()
+	mid_done = true
 	return _spawn_boss()
+
+
+## 바로 중간보스를 부른다(테스트·확인용).
+func skip_to_midboss() -> Node:
+	if phase == Phase.INTRO:
+		_begin_mobs()
+	stage_time = MIDBOSS_AT
+	return _spawn_midboss()
 
 
 func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("mute"):
 		toggle_mute()
 	boss_backdrop.modulate.a = move_toward(boss_backdrop.modulate.a, backdrop_target, backdrop_speed * delta)
+	_spark_cd -= delta
 	if screen != Screen.PLAY or game_over:
 		over_time += delta
 		return
@@ -362,8 +415,13 @@ func _process(delta: float) -> void:
 			var sp: Array = cfg().spawn
 			spawn_timer.wait_time = lerpf(sp[0], sp[1], clampf(stage_time / STAGE_LENGTH, 0.0, 1.0))
 			_update_formations()
-			if stage_time >= STAGE_LENGTH:
+			_update_carriers()
+			if not mid_done and stage_time >= MIDBOSS_AT:
+				_spawn_midboss()
+			elif stage_time >= STAGE_LENGTH:
 				_begin_warning()
+		Phase.MIDBOSS:
+			_tick_play(delta)
 		Phase.WARNING:
 			_tick_play(delta)
 			phase_timer -= delta
@@ -420,16 +478,78 @@ func _spawn_boss() -> Node:
 	_play_boss_bgm()
 	if backdrop_target < 1.0:
 		_set_backdrop(true, 0.5)  # 경고를 건너뛰고 바로 부른 경우(테스트·확인용)
-	var b := BossScene.instantiate()
+	var b := BigBossScene.instantiate()
+	b.position = Vector2(get_viewport_rect().size.x / 2.0, -b.BODY_SIZE.y * 0.6)
+	bosses.add_child(b)  # 부위·코어 노드를 쓰므로 트리에 넣은 뒤 setup
 	b.setup(stage, player, cfg().speed)
-	b.position = Vector2(get_viewport_rect().size.x / 2.0, -b.half_size.y * 2.0)
 	b.shoot.connect(_on_boss_shoot)
 	b.damaged.connect(_on_boss_damaged)
 	b.died.connect(_on_boss_died)
+	b.part_destroyed.connect(_on_boss_part_destroyed)
+	b.core_opened.connect(_on_core_opened)
+	b.deflected.connect(_on_deflected)
+	boss = b
+	boss_bar.show()
+	return b
+
+
+## 중간보스: 잡몹 구간 MIDBOSS_AT초에 경고 없이 내려온다. 잡는 동안 잡몹은 안 나온다.
+func _spawn_midboss() -> Node:
+	phase = Phase.MIDBOSS
+	spawn_timer.stop()
+	formation_queue.clear()
+	var b := BossScene.instantiate()
+	b.setup(stage, player, cfg().speed, true)
+	b.position = Vector2(get_viewport_rect().size.x / 2.0, -b.half_size.y * 2.0)
+	b.shoot.connect(_on_boss_shoot)
+	b.damaged.connect(_on_boss_damaged)
+	b.died.connect(_on_midboss_died)
 	bosses.add_child(b)
 	boss = b
 	boss_bar.show()
 	return b
+
+
+func _on_midboss_died(b: Node, points: int) -> void:
+	if game_over:
+		return
+	score += points
+	kills += 1
+	boss = null
+	mid_done = true
+	play_sfx("Explosion")
+	var center: Vector2 = b.global_position
+	var half: Vector2 = b.half_size
+	for i in MID_BOSS_FX_COUNT:
+		var off := Vector2(fx_rng.randf_range(-half.x, half.x), fx_rng.randf_range(-half.y, half.y))
+		spawn_explosion(center + off, fx_rng.randf_range(2.5, 3.5), i * BOSS_FX_GAP)
+	spawn_explosion(center, 4.5, MID_BOSS_FX_COUNT * BOSS_FX_GAP)
+	camera.shake(SHAKE_PART[0], SHAKE_PART[1])
+	spawn_powerup(center, BOSS_DROP)
+	boss_bar.hide()
+	_begin_mobs()
+
+
+func _on_boss_part_destroyed(part: Node, points: int) -> void:
+	if game_over:
+		return
+	score += points
+	play_sfx("Explosion")
+	spawn_explosion(part.global_position, PART_FX_SCALE)
+	camera.shake(SHAKE_PART[0], SHAKE_PART[1])
+	_update_hud()
+
+
+func _on_core_opened(_b: Node) -> void:
+	play_sfx("Warning")
+
+
+## 닫힌 코어·본체에 맞아 튕긴 총알: 작은 불꽃(너무 많지 않게 간격을 둔다)
+func _on_deflected(pos: Vector2) -> void:
+	if _spark_cd > 0.0:
+		return
+	_spark_cd = SPARK_GAP
+	spawn_explosion(pos, SPARK_SCALE)
 
 
 func _on_boss_shoot(pos: Vector2, vel: Vector2) -> void:
@@ -451,11 +571,15 @@ func _on_boss_died(b: Node, points: int) -> void:
 	# 보스 연쇄 폭발: 보스 자리 주변에서 여러 번 터지고 마지막에 크게
 	var center: Vector2 = b.global_position
 	var half: Vector2 = b.half_size
-	for i in BOSS_FX_COUNT:
+	for i in BIG_BOSS_FX_COUNT:
 		var off := Vector2(fx_rng.randf_range(-half.x, half.x), fx_rng.randf_range(-half.y, half.y))
-		spawn_explosion(center + off, fx_rng.randf_range(2.5, 4.0), i * BOSS_FX_GAP)
-	spawn_explosion(center, BOSS_FX_FINAL_SCALE, BOSS_FX_COUNT * BOSS_FX_GAP)
+		spawn_explosion(center + off, fx_rng.randf_range(2.5, 4.0), i * BOSS_FX_GAP * 0.6)
+	var core_pos: Vector2 = center + b.CORE_POS
+	spawn_explosion(core_pos, BOSS_FX_FINAL_SCALE, BIG_BOSS_FX_COUNT * BOSS_FX_GAP * 0.6)
 	camera.shake(SHAKE_BOSS[0], SHAKE_BOSS[1])
+	# 반드시 W 1개. 스테이지가 바로 넘어가므로 플레이어에게 끌려간다.
+	var drop := spawn_powerup(core_pos, BOSS_DROP)
+	drop.magnet = player
 	_set_backdrop(false, BACKDROP_OUT_TIME)
 	_end_boss_bgm()
 	play_sfx("StageClear")
@@ -545,7 +669,6 @@ func _spawn_enemy(kind: String = "", move: String = "") -> Node:
 		e.dive_speed *= m
 		e.path_speed *= m
 	e.setup(rng, player)
-	e.carrier = rng.randf() < CARRIER_CHANCE[kind]
 	_apply_look(e, kind, move)
 	var view := get_viewport_rect().size
 	match move:
@@ -567,15 +690,29 @@ func _spawn_enemy(kind: String = "", move: String = "") -> Node:
 var _look_cache := {}
 
 
-## 움직임별 그림(금색 적은 금색 그림)을 입힌다. 그림이 없으면 씬 기본 그림을 쓰고, 금색은 물들인다.
+## 움직임별 그림을 입힌다. 그림이 없으면 씬 기본 그림을 쓴다. (아이템을 가진 적도 그림은 같다)
 func _apply_look(e: Node, kind: String, move: String) -> void:
 	var look: String = ENEMY_LOOKS.get("%s:%s" % [kind, move], "")
 	var tex: Texture2D = null
 	if look != "":
-		tex = _load_look(look + ("_gold" if e.carrier else ""))
+		tex = _load_look(look)
 	e.set_look(tex)
-	if e.carrier and tex == null:
-		(e.get_node("Visual") as CanvasItem).self_modulate = GOLD_TINT
+
+
+## CARRIERS 표에서 시각이 된 것을 내보낸다(잡몹 구간에서만).
+func _update_carriers() -> void:
+	var table: Array = CARRIERS[stage - 1]
+	while carrier_index < table.size() and float(table[carrier_index].t) <= stage_time:
+		spawn_carrier(table[carrier_index])
+		carrier_index += 1
+
+
+## 아이템을 가진 적 하나: 표에 적힌 종류·움직임·위치(화면 폭 비율)로 나온다.
+func spawn_carrier(entry: Dictionary) -> Node:
+	var e := _spawn_enemy(entry.kind, entry.move)
+	e.position.x = get_viewport_rect().size.x * float(entry.x)
+	e.set_carrier(entry.item)
+	return e
 
 
 func _load_look(look_name: String) -> Texture2D:
@@ -633,23 +770,19 @@ func _on_enemy_died(enemy: Node, points: int) -> void:
 	kills += 1
 	play_sfx("Explosion")
 	spawn_explosion(enemy.global_position, FX_SCALE.get(enemy.kind, 2.0))
-	# 금색 적(carrier)은 반드시 떨군다. 편대를 전부 잡아도 하나 더 준다.
-	var drops := 1 if enemy.carrier else 0
+	# 아이템은 표(CARRIERS)로 정한 적만 떨군다(무작위 없음).
+	if enemy.carrier:
+		spawn_powerup(enemy.global_position, enemy.item)
 	var g: int = enemy.formation_group
 	if g != 0 and formations.has(g):
 		formations[g] += 1
 		if formations[g] >= FORMATION_SIZE:
-			drops += 1
 			formations.erase(g)
-	for i in drops:
-		spawn_powerup(enemy.global_position + Vector2(i * 30.0, 0))
 	_update_hud()
 
 
 # ---------- 파워업 ----------
-func spawn_powerup(pos: Vector2, kind: String = "") -> Node:
-	if kind == "":
-		kind = _pick_weighted(DROP_WEIGHT.keys(), DROP_WEIGHT.values())
+func spawn_powerup(pos: Vector2, kind: String = "W") -> Node:
 	var p := PowerUpScene.instantiate()
 	p.kind = kind
 	p.position = pos
@@ -721,6 +854,8 @@ func stage_text() -> String:
 		Phase.MOBS:
 			var left := int(ceil(maxf(0.0, STAGE_LENGTH - stage_time)))
 			return "STAGE %d   %02d:%02d" % [stage, left / 60, left % 60]
+		Phase.MIDBOSS:
+			return "STAGE %d   MID BOSS" % stage
 		Phase.WARNING, Phase.BOSS:
 			return "STAGE %d   BOSS" % stage
 	return "STAGE %d" % stage

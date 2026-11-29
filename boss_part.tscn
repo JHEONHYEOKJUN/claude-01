@@ -1,0 +1,28 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://boss_part.gd" id="1_part"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_part"]
+radius = 26.0
+
+[node name="BossPart" type="Area2D"]
+collision_layer = 2
+collision_mask = 4
+script = ExtResource("1_part")
+
+[node name="Placeholder" type="Polygon2D" parent="."]
+color = Color(0.62, 0.2, 0.26, 1)
+polygon = PackedVector2Array(-11, -26, 11, -26, 26, -11, 26, 11, 11, 26, -11, 26, -26, 11, -26, -11)
+
+[node name="Visual" type="Sprite2D" parent="."]
+visible = false
+texture_filter = 1
+scale = Vector2(2, 2)
+
+[node name="Shutter" type="Polygon2D" parent="."]
+visible = false
+color = Color(0.42, 0.45, 0.52, 0.95)
+polygon = PackedVector2Array(-30, -8, 30, -8, 30, 8, -30, 8)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_part")

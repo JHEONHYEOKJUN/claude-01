@@ -1,0 +1,33 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://big_boss.gd" id="1_big"]
+[ext_resource type="PackedScene" path="res://boss_part.tscn" id="2_part"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(1120, 100)
+
+[node name="BigBoss" type="Node2D"]
+script = ExtResource("1_big")
+
+[node name="Body" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 4
+
+[node name="Placeholder" type="Polygon2D" parent="Body"]
+color = Color(0.36, 0.12, 0.17, 1)
+polygon = PackedVector2Array(-576, -80, 576, -80, 576, 10, 520, 40, 300, 50, 120, 76, -120, 76, -300, 50, -520, 40, -576, 10)
+
+[node name="Visual" type="Sprite2D" parent="Body"]
+visible = false
+texture_filter = 1
+scale = Vector2(2, 2)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Body"]
+position = Vector2(0, -15)
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Parts" type="Node2D" parent="."]
+
+[node name="Core" parent="." instance=ExtResource("2_part")]
+position = Vector2(0, 52)
+is_core = true

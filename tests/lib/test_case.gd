@@ -126,5 +126,9 @@ func state_signature(main: Node) -> String:
 	for p in main.powerups.get_children():
 		parts.append("pu:%s:%.1f,%.1f" % [p.kind, p.position.x, p.position.y])
 	for b in main.bosses.get_children():
-		parts.append("boss%d:%.1f,%.1f,%d,%d" % [b.boss_id, b.position.x, b.position.y, b.hp, b.phase])
+		# 중간보스는 단계(phase), 대형 보스는 부위 수·코어 열림으로 상태를 적는다.
+		var extra := str(b.get("phase"))
+		if b.get("parts") != null:
+			extra = "parts%d,core%s" % [b.alive_parts().size(), "closed" if b.core.shielded else "open"]
+		parts.append("boss%d:%.1f,%.1f,%d,%s" % [b.boss_id, b.position.x, b.position.y, b.hp, extra])
 	return "|".join(parts)

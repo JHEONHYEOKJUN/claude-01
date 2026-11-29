@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://powerup.gd" id="1_pu"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_pu"]
-size = Vector2(26, 26)
+size = Vector2(28, 36)
 
 [node name="PowerUp" type="Area2D"]
 collision_layer = 16

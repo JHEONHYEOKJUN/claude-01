@@ -9,11 +9,11 @@ extends "res://tests/lib/test_case.gd"
 ## 보스를 추가하면 ENCOUNTERS에 한 줄 넣는다.
 
 const ENCOUNTERS := [
-	{"name": "stage1_boss", "stage": 1, "limit_seconds": 180.0, "seeds": [11]},
-	{"name": "stage2_boss", "stage": 2, "limit_seconds": 180.0, "seeds": [11]},
-	{"name": "stage3_boss", "stage": 3, "limit_seconds": 180.0, "seeds": [11]},
-	{"name": "stage4_boss", "stage": 4, "limit_seconds": 180.0, "seeds": [11]},
-	{"name": "stage5_boss", "stage": 5, "limit_seconds": 180.0, "seeds": [11]},
+	{"name": "stage1_boss", "stage": 1, "limit_seconds": 240.0, "seeds": [11]},
+	{"name": "stage2_boss", "stage": 2, "limit_seconds": 240.0, "seeds": [11]},
+	{"name": "stage3_boss", "stage": 3, "limit_seconds": 240.0, "seeds": [11]},
+	{"name": "stage4_boss", "stage": 4, "limit_seconds": 240.0, "seeds": [11]},
+	{"name": "stage5_boss", "stage": 5, "limit_seconds": 240.0, "seeds": [11]},
 ]
 const SCENE := "res://main.tscn"
 const LOG_PATH := "res://tests/results/bot_log.csv"
@@ -62,7 +62,8 @@ func _fight(enc: Dictionary, seed_value: int) -> Dictionary:
 	while true:
 		await process_frame
 		hp_min = mini(hp_min, main.player.hp)
-		if boss_start < 0.0 and is_instance_valid(main.boss):
+		# 보스전 시간은 대형 보스부터 잰다(중간보스는 잡몹 구간에 포함)
+		if boss_start < 0.0 and main.phase == main.Phase.BOSS:
 			boss_start = main.elapsed
 		if main.game_over or main.phase == main.Phase.CLEAR or main.elapsed >= enc.limit_seconds:
 			break
@@ -102,16 +103,35 @@ func _steer(main: Node) -> void:
 			aim_x = e.position.x
 	# 보스가 있으면 보스 몸체도 피하고, 보스 아래를 노린다.
 	for b in main.bosses.get_children():
-		threats.append([b.position, b.velocity, b.half_width])
-		aim_x = b.position.x
+		if b.get("parts") == null:
+			# 중간보스
+			threats.append([b.position, b.velocity, b.half_width])
+			aim_x = b.position.x
+			continue
+		# 대형 보스: 가로로 긴 본체는 아래 가장자리를 따라 원 여러 개로 피하고,
+		# 살아 있는 부위 중 가장 가까운 것(없으면 열린 코어) 아래를 노린다.
+		for x in range(-560, 561, 80):
+			threats.append([b.position + Vector2(x, 40), b.velocity, 50.0])
+		var best_d := INF
+		for part in b.alive_parts():
+			threats.append([part.global_position, part.velocity, part.radius])
+			var d: float = absf(part.global_position.x - p.x)
+			if d < best_d:
+				best_d = d
+				aim_x = part.global_position.x
+		if best_d == INF and is_instance_valid(b.core):
+			threats.append([b.core.global_position, b.velocity, b.core.radius])
+			aim_x = b.core.global_position.x
 	var home_y := view.y - 90.0
 	# 화면 아래쪽 절반에 있는 가장 가까운 아이템을 목표로 삼는다(보이는 정보만 씀).
 	var item_pos := Vector2.INF
 	for it in main.powerups.get_children():
-		if it.position.y > view.y * 0.4 and (item_pos == Vector2.INF or p.distance_to(it.position) < p.distance_to(item_pos)):
+		if it.position.y > view.y * 0.3 and (item_pos == Vector2.INF or p.distance_to(it.position) < p.distance_to(item_pos)):
 			item_pos = it.position
+	var pull := 1.0
 	if item_pos != Vector2.INF:
 		aim_x = item_pos.x
+		pull = 3.0  # 아이템은 사람이 하듯 적극적으로 주우러 간다(아이템이 표로 정해져 적어졌으므로)
 		home_y = clampf(item_pos.y + 40.0, view.y * 0.5, view.y - half.y)
 
 	var best_dir := Vector2.ZERO
@@ -133,7 +153,7 @@ func _steer(main: Node) -> void:
 					cost += 1000.0 * weight
 				elif dist < r + 24.0:
 					cost += 40.0 * weight
-		cost += absf(pp.x - aim_x) * 0.03 + absf(pp.y - home_y) * 0.02
+		cost += (absf(pp.x - aim_x) * 0.03 + absf(pp.y - home_y) * 0.02) * pull
 		if cost < best_cost:
 			best_cost = cost
 			best_dir = d

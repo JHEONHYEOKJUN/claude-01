@@ -1,7 +1,8 @@
 [gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://enemy.gd" id="1_enemy"]
-[ext_resource type="Texture2D" path="res://art/sprites/enemy_b.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://art/sprites/enemies/b_aimed.png" id="2_tex"]
+[ext_resource type="PackedScene" path="res://carrier_glow.tscn" id="3_glow"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_b"]
 size = Vector2(30, 22)
@@ -27,3 +28,6 @@ texture = ExtResource("2_tex")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("RectangleShape2D_b")
+
+[node name="CarrierGlow" parent="." instance=ExtResource("3_glow")]
+radius = 26.0

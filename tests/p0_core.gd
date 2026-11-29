@@ -82,6 +82,9 @@ func _run() -> void:
 	check(main.banner.visible and main.banner.text == "STAGE 1", "[P0] 새 판은 STAGE 1 글자")
 	await wait_frames(int(main.INTRO_TIME * 60) + 90)
 	check(main.enemies.get_child_count() > 0, "[P0] 새 판에서 적 다시 생성")
+	# 다음 판과 충돌(아이템 줍기)이 섞이지 않게 먼저 치운다
+	main.queue_free()
+	await wait_frames(1)
 	await _stage_flow()
 	finish()
 
@@ -90,6 +93,19 @@ func _run() -> void:
 ## 게임 오버 → 결과창(이어하기 없음, 새 판은 1스테이지·점수 0·탄 갈래 0), 마지막 보스 → 엔딩(ALL CLEAR 결과창).
 func _stage_flow() -> void:
 	var main := make_main(4321, true)
+	# 잡몹 30초 → 중간보스(잡몹 멈춤) → 처치하면 W 1개 + 잡몹 구간 다시
+	main.stage_time = main.MIDBOSS_AT - 0.05
+	await wait_frames(5)
+	check(main.phase == main.Phase.MIDBOSS and is_instance_valid(main.boss) and main.spawn_timer.is_stopped(), "[P0] 잡몹 30초에 중간보스 등장")
+	var mb: Node = main.boss
+	while mb.entering:
+		await process_frame
+	mb.take_hit(mb.max_hp)
+	await wait_frames(2)
+	check(main.phase == main.Phase.MOBS and main.mid_done and not main.spawn_timer.is_stopped(), "[P0] 중간보스 처치 → 잡몹 구간 다시")
+	check(main.powerups.get_child_count() == 1 and main.powerups.get_child(0).kind == "W", "[P0] 중간보스 처치 → W 1개")
+	for it in main.powerups.get_children():
+		it.queue_free()
 	main.stage_time = main.STAGE_LENGTH - 0.05
 	await wait_frames(3)
 	check(main.phase == main.Phase.WARNING and main.banner.text == "WARNING", "[P0] 60초가 지나면 경고")
@@ -114,7 +130,7 @@ func _stage_flow() -> void:
 	check(main.player.hp == 3, "[P0] 클리어하면 체력 가득")
 	await wait_frames(int(main.CLEAR_TIME * 60) + 5)
 	check(main.stage == 2 and main.phase == main.Phase.INTRO and main.banner.text == "STAGE 2", "[P0] 다음 스테이지(2) 시작")
-	check(main.player.shot_level == 2, "[P0] 다음 스테이지에서 탄 갈래 유지")
+	check(main.player.shot_level == 3, "[P0] 다음 스테이지에서 탄 갈래 유지(보스가 떨군 W까지 먹어 2 → 3, 지금 %d, 먹은 아이템 %d, 체력 %d)" % [main.player.shot_level, main.pickups, main.player.hp])
 
 	# 2스테이지에서 게임 오버 → 결과창(스테이지 2) → 새 판은 1스테이지부터
 	main.skip_intro()
