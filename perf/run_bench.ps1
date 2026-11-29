@@ -22,7 +22,17 @@ if (-not $git -and (Test-Path 'C:\Program Files\Git\cmd\git.exe')) { $git = 'C:\
 
 function Invoke-Godot([string[]]$GodotArgs) {
   $out = & $godot @GodotArgs 2>&1 | ForEach-Object { "$_" }
-  return @{ Code = $LASTEXITCODE; Out = $out; Errors = @($out | Where-Object { $_ -match 'SCRIPT ERROR|Parse Error|^ERROR:' }) }
+  $code = $LASTEXITCODE
+  $errors = @($out | Where-Object { $_ -match 'SCRIPT ERROR|Parse Error|^ERROR:' })
+  # tests/run.ps1과 같은 규칙: 헤드리스 오디오 종료 경고는, 남은 자원이 전부 res://audio/일 때만 무시한다.
+  $exitLeak = @($errors | Where-Object { $_ -match 'resources still in use at exit' })
+  if ($exitLeak.Count -gt 0 -and $exitLeak.Count -eq $errors.Count -and ($GodotArgs -contains '--headless')) {
+    $vArgs = @('--verbose') + @($GodotArgs | Where-Object { $_ -ne '--update-baseline' })
+    $verbose = & $godot @vArgs 2>&1 | ForEach-Object { "$_" }
+    $leaked = @($verbose | Where-Object { $_ -match '^Resource still in use: ' })
+    if ($leaked.Count -gt 0 -and @($leaked | Where-Object { $_ -notmatch 'res://audio/' }).Count -eq 0) { $errors = @() }
+  }
+  return @{ Code = $code; Out = $out; Errors = $errors }
 }
 
 # 1) 회귀
@@ -30,7 +40,7 @@ Write-Host '== 회귀 비교' -ForegroundColor Cyan
 $regArgs = @('--headless', '--path', $root, '--fixed-fps', '60', '--script', 'res://perf/regression.gd')
 if ($UpdateBaseline) { $regArgs += @('--', '--update-baseline') }
 $reg = Invoke-Godot $regArgs
-$reg.Out | Where-Object { $_ -match '^(PASS|FAIL|BASELINE|  )' } | ForEach-Object { Write-Host "  $_" }
+$reg.Out | Where-Object { $_ -match '^(PASS|FAIL|BASELINE|  기준|  지금)' } | ForEach-Object { Write-Host "  $_" }
 $regStatus = '통과'
 if ($reg.Out -match '^BASELINE') { $regStatus = '기준 새로 저장' }
 if ($reg.Code -ne 0 -or $reg.Errors.Count -gt 0) { $regStatus = '실패' }
@@ -38,7 +48,7 @@ if ($reg.Code -ne 0 -or $reg.Errors.Count -gt 0) { $regStatus = '실패' }
 # 2) 함수별 프레임 시간
 Write-Host '== 함수별 프레임 시간 (헤드리스)' -ForegroundColor Cyan
 $bench = Invoke-Godot @('--headless', '--path', $root, '--fixed-fps', '60', '--script', 'res://perf/bench.gd')
-$bench.Out | Where-Object { $_ -match '^(함수별|  )' } | ForEach-Object { Write-Host $_ }
+$bench.Out | Where-Object { $_ -match '^(함수별|  )' -and $_ -notmatch 'at: ' } | ForEach-Object { Write-Host $_ }
 $benchLine = $bench.Out | Where-Object { $_ -like 'BENCH_JSON *' } | Select-Object -First 1
 if (-not $benchLine) { Write-Host '함수별 측정 실패' -ForegroundColor Red; $bench.Errors | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }; exit 1 }
 $b = $benchLine.Substring(11) | ConvertFrom-Json

@@ -1,14 +1,22 @@
 extends Area2D
 ## 적 공용 스크립트. 종류별 값은 enemy_a/b/c.tscn 인스펙터에서 정한다.
-##   STRAIGHT: 내려오며 아래로 쏜다
-##   AIMED:    내려오며 플레이어 쪽으로 쏜다
-##   TURRET:   위쪽까지 내려와 멈춘 뒤 좌우로 움직이며 3발 부채꼴로 쏘고, stay_time 뒤 위로 떠난다
+##
+## 쏘는 방식(pattern)
+##   STRAIGHT: 아래로 쏜다 / AIMED: 플레이어 쪽으로 쏜다 / TURRET: 3발 부채꼴
+## 움직임(move, main이 생성할 때 정한다)
+##   DEFAULT: 직선으로 내려옴(TURRET은 위에 멈춰 좌우 이동 후 떠남)
+##   SWAY:    좌우로 S자를 그리며 내려오고 아래로 사라짐
+##   SIDE:    화면 옆에서 나타나 가로지름
+##   DIVE:    내려오다 멈춰 깜빡인 뒤, 그때 플레이어 위치로 돌진해 지나감
+##   PATH:    편대 비행. 정해진 곡선(Curve2D)을 따라감
 
 signal shoot(pos: Vector2, velocity: Vector2)
 signal damaged(enemy: Node)  # 맞았지만 아직 살아 있음
 signal died(enemy: Node, points: int)
 
 enum Pattern { STRAIGHT, AIMED, TURRET }
+enum Move { DEFAULT, SWAY, SIDE, DIVE, PATH }
+enum State { DESCEND, STRAFE, LEAVE, WINDUP, DASH }
 
 @export var kind := "A"
 @export var pattern: Pattern = Pattern.STRAIGHT
@@ -25,8 +33,20 @@ enum Pattern { STRAIGHT, AIMED, TURRET }
 @export var strafe_speed := 120.0
 @export var stay_time := 8.0
 @export var spread_deg := 15.0
+@export_group("Moves")
+@export var sway_amp := 110.0  ## S자 좌우 폭(px)
+@export var sway_freq := 2.4  ## S자 빠르기(rad/s)
+@export var side_speed := 220.0
+@export var dive_y_range := Vector2(100, 220)
+@export var dive_windup := 0.6
+@export var dive_speed := 480.0
+@export var path_speed := 220.0
 
-enum State { DESCEND, STRAFE, LEAVE }
+var move: Move = Move.DEFAULT
+var side_dir := 1.0
+var curve: Curve2D
+var path_progress := 0.0
+var formation_group := 0
 
 var hp := 0
 var velocity := Vector2.ZERO
@@ -36,16 +56,20 @@ var state := State.DESCEND
 var stop_y := 120.0
 var strafe_dir := 1.0
 var stay := 0.0
+var windup := 0.0
+var t_alive := 0.0
 var dead := false
 var flash := 0.0
 
 
-## main이 생성 직후 부른다. rng는 main의 것을 같이 써서 판이 재현되게 한다.
+## main이 move를 정한 뒤 부른다. rng는 main의 것을 같이 써서 판이 재현되게 한다.
 func setup(rng: RandomNumberGenerator, target_node: Node2D) -> void:
 	target = target_node
 	hp = max_hp
 	fire_cd = first_shot_delay
 	stop_y = rng.randf_range(stop_y_range.x, stop_y_range.y)
+	if move == Move.DIVE:
+		stop_y = rng.randf_range(dive_y_range.x, dive_y_range.y)
 	strafe_dir = 1.0 if rng.randf() < 0.5 else -1.0
 
 
@@ -57,17 +81,37 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	t_alive += delta
 	var view := get_viewport_rect().size
-	if pattern == Pattern.TURRET:
-		_update_turret(delta, view)
-	else:
-		velocity = Vector2(0, speed)
-	position += velocity * delta
-	if pattern == Pattern.TURRET and state == State.DESCEND and position.y >= stop_y:
-		position.y = stop_y
-		state = State.STRAFE
+	match move:
+		Move.SWAY:
+			velocity = Vector2(sway_amp * sway_freq * cos(sway_freq * t_alive), speed)
+		Move.SIDE:
+			velocity = Vector2(side_dir * side_speed, 25.0)
+		Move.DIVE:
+			_update_dive(delta)
+		Move.PATH:
+			if not _update_path(delta):
+				return
+		_:
+			if pattern == Pattern.TURRET:
+				_update_turret(delta, view)
+			else:
+				velocity = Vector2(0, speed)
+	if move != Move.PATH:
+		position += velocity * delta
 
-	var can_fire := position.y > 0.0 and (pattern != Pattern.TURRET or state == State.STRAFE)
+	if state == State.DESCEND and position.y >= stop_y:
+		if pattern == Pattern.TURRET and move == Move.DEFAULT:
+			position.y = stop_y
+			state = State.STRAFE
+		elif move == Move.DIVE:
+			position.y = stop_y
+			state = State.WINDUP
+			windup = dive_windup
+
+	var on_screen := position.y > 0.0 and position.x > 0.0 and position.x < view.x
+	var can_fire := on_screen and (state == State.STRAFE if pattern == Pattern.TURRET and move == Move.DEFAULT else state == State.DESCEND)
 	fire_cd -= delta
 	if can_fire and fire_cd <= 0.0:
 		fire_cd = fire_interval
@@ -76,8 +120,13 @@ func _process(delta: float) -> void:
 	if flash > 0.0:
 		flash -= delta
 		modulate = Color(2.5, 2.5, 2.5) if flash > 0.0 else Color.WHITE
+	elif state == State.WINDUP:
+		modulate = Color(2.2, 2.2, 2.2) if int(windup * 16.0) % 2 == 0 else Color.WHITE
 
-	if position.y > view.y + 60.0 or (state == State.LEAVE and position.y < -60.0):
+	var out_bottom := position.y > view.y + 60.0
+	var out_side := position.x < -80.0 or position.x > view.x + 80.0
+	var out_top := position.y < -60.0 and (state == State.LEAVE or state == State.DASH)
+	if out_bottom or out_side or out_top:
 		queue_free()
 
 
@@ -96,6 +145,38 @@ func _update_turret(delta: float, view: Vector2) -> void:
 				state = State.LEAVE
 		State.LEAVE:
 			velocity = Vector2(0, -speed)
+
+
+func _update_dive(delta: float) -> void:
+	match state:
+		State.DESCEND:
+			velocity = Vector2(0, speed)
+		State.WINDUP:
+			velocity = Vector2.ZERO
+			windup -= delta
+			if windup <= 0.0:
+				var dir := Vector2.DOWN
+				if is_instance_valid(target):
+					dir = (target.global_position - global_position).normalized()
+				velocity = dir * dive_speed
+				state = State.DASH
+				modulate = Color.WHITE
+
+
+## 곡선을 따라간다. 끝에 닿으면 지우고 false를 돌려준다.
+func _update_path(delta: float) -> bool:
+	if curve == null:
+		velocity = Vector2(0, speed)
+		position += velocity * delta
+		return true
+	var old := position
+	path_progress += path_speed * delta
+	if path_progress >= curve.get_baked_length():
+		queue_free()
+		return false
+	position = curve.sample_baked(path_progress)
+	velocity = (position - old) / maxf(delta, 0.0001)
+	return true
 
 
 func _fire() -> void:

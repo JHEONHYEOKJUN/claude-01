@@ -9,10 +9,10 @@ func _run() -> void:
 	await wait_frames(2)
 	check(not main.game_over, "[P0] 시작 시 게임 오버 아님")
 	check(main.player.hp == 3, "[P0] 시작 체력 3")
-	check(main.hp_label.text == "HP  3/3", "[P0] 체력 표시 (%s)" % main.hp_label.text)
+	check(main.cells_filled(main.hp_cells) == 3, "[P0] 체력 칸 3개 표시")
 
 	# 1) 발사해서 바로 위의 A형 적을 잡는다
-	var e: Node = main._spawn_enemy("A")
+	var e: Node = main._spawn_enemy("A", "straight")
 	e.position = main.player.position - Vector2(0, 200)
 	e.fire_cd = 999.0  # 이 테스트에서는 쏘지 않게
 	e.speed = 0.0
@@ -26,6 +26,10 @@ func _run() -> void:
 	check(not is_instance_valid(e), "[P0] 발사로 적 처치 (%d프레임)" % frames)
 	check(main.kills == 1, "[P0] 처치 수 1")
 	check(main.score - score_before >= 100.0, "[P0] 처치 점수 +100 (%.0f)" % (main.score - score_before))
+	# 떨어진 아이템(보호막 등)이 아래 피격 검사에 끼어들지 않게 치운다.
+	for it in main.powerups.get_children():
+		it.queue_free()
+	await wait_frames(1)
 
 	# 2) 적 총알에 맞으면 체력 1 감소, 무적 중에는 더 안 줄어든다
 	var p: Area2D = main.player
@@ -46,6 +50,7 @@ func _run() -> void:
 		spawn_enemy_bullet(main, p.position - Vector2(0, 40), Vector2(0, 400))
 		await wait_frames(20)
 	check(p.hp == 0, "[P0] 세 번 맞으면 체력 0")
+	check(main.cells_filled(main.hp_cells) == 0, "[P0] 체력 칸 0개 표시")
 	check(main.game_over, "[P0] 체력 0이면 게임 오버")
 	check(main.game_over_panel.visible, "[P0] 게임 오버 화면 표시")
 	check(main.enemies.process_mode == Node.PROCESS_MODE_DISABLED, "[P0] 게임 오버 시 적 멈춤")

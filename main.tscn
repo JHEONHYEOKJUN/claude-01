@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="Script" path="res://player.gd" id="2_player"]
@@ -10,9 +10,28 @@
 [ext_resource type="AudioStream" path="res://audio/game_over.wav" id="8_over"]
 [ext_resource type="AudioStream" path="res://audio/restart.wav" id="9_restart"]
 [ext_resource type="AudioStream" path="res://audio/bgm.wav" id="10_bgm"]
+[ext_resource type="AudioStream" path="res://audio/powerup.wav" id="11_powerup"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_player"]
 size = Vector2(30, 18)
+
+[sub_resource type="Curve2D" id="Curve2D_arc_left"]
+_data = {
+"points": PackedVector2Array(0, 0, 250, 0, -40, 140, -250, 0, 250, 0, 576, 330, -250, 0, 0, 0, 1192, 140)
+}
+point_count = 3
+
+[sub_resource type="Curve2D" id="Curve2D_arc_right"]
+_data = {
+"points": PackedVector2Array(0, 0, -250, 0, 1192, 140, 250, 0, -250, 0, 576, 330, 250, 0, 0, 0, -40, 140)
+}
+point_count = 3
+
+[sub_resource type="Curve2D" id="Curve2D_s_dive"]
+_data = {
+"points": PackedVector2Array(0, 0, 0, 150, 300, -40, -200, -100, 200, 100, 576, 280, 0, -150, 0, 0, 850, 700)
+}
+point_count = 3
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -23,6 +42,69 @@ offset_bottom = 648.0
 mouse_filter = 2
 color = Color(0.07, 0.08, 0.13, 1)
 
+[node name="Starfield" type="Node2D" parent="."]
+
+[node name="Far" type="CPUParticles2D" parent="Starfield"]
+position = Vector2(576, -8)
+amount = 90
+lifetime = 34.0
+preprocess = 34.0
+emission_shape = 3
+emission_rect_extents = Vector2(600, 1)
+direction = Vector2(0, 1)
+spread = 0.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 20.0
+initial_velocity_max = 28.0
+scale_amount_min = 1.0
+scale_amount_max = 1.5
+color = Color(0.6, 0.7, 0.9, 0.45)
+
+[node name="Mid" type="CPUParticles2D" parent="Starfield"]
+position = Vector2(576, -8)
+amount = 45
+lifetime = 12.0
+preprocess = 12.0
+emission_shape = 3
+emission_rect_extents = Vector2(600, 1)
+direction = Vector2(0, 1)
+spread = 0.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 60.0
+initial_velocity_max = 80.0
+scale_amount_min = 1.5
+scale_amount_max = 2.0
+color = Color(0.8, 0.9, 1, 0.7)
+
+[node name="Near" type="CPUParticles2D" parent="Starfield"]
+position = Vector2(576, -8)
+amount = 16
+lifetime = 5.0
+preprocess = 5.0
+emission_shape = 3
+emission_rect_extents = Vector2(600, 1)
+direction = Vector2(0, 1)
+spread = 0.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 160.0
+initial_velocity_max = 220.0
+scale_amount_min = 2.0
+scale_amount_max = 3.0
+color = Color(0.95, 0.97, 1, 0.9)
+
+[node name="FormationPaths" type="Node2D" parent="."]
+
+[node name="ArcLeft" type="Path2D" parent="FormationPaths"]
+curve = SubResource("Curve2D_arc_left")
+
+[node name="ArcRight" type="Path2D" parent="FormationPaths"]
+curve = SubResource("Curve2D_arc_right")
+
+[node name="SDive" type="Path2D" parent="FormationPaths"]
+curve = SubResource("Curve2D_s_dive")
+
+[node name="PowerUps" type="Node2D" parent="."]
+
 [node name="Enemies" type="Node2D" parent="."]
 
 [node name="EnemyBullets" type="Node2D" parent="."]
@@ -31,8 +113,13 @@ color = Color(0.07, 0.08, 0.13, 1)
 
 [node name="Player" type="Area2D" parent="."]
 position = Vector2(576, 588)
-collision_mask = 10
+collision_mask = 26
 script = ExtResource("2_player")
+
+[node name="Shield" type="Polygon2D" parent="Player"]
+visible = false
+color = Color(1, 0.9, 0.3, 0.3)
+polygon = PackedVector2Array(26, 0, 25.11, 6.73, 22.52, 13, 18.38, 18.38, 13, 22.52, 6.73, 25.11, 0, 26, -6.73, 25.11, -13, 22.52, -18.38, 18.38, -22.52, 13, -25.11, 6.73, -26, 0, -25.11, -6.73, -22.52, -13, -18.38, -18.38, -13, -22.52, -6.73, -25.11, 0, -26, 6.73, -25.11, 13, -22.52, 18.38, -18.38, 22.52, -13, 25.11, -6.73)
 
 [node name="Ship" type="Sprite2D" parent="Player"]
 texture_filter = 1
@@ -65,14 +152,130 @@ theme_override_colors/font_color = Color(1, 1, 1, 0.6)
 theme_override_font_sizes/font_size = 20
 text = "BEST   0"
 
-[node name="HPLabel" type="Label" parent="HUD"]
+[node name="HPRow" type="HBoxContainer" parent="HUD"]
 offset_left = 16.0
-offset_top = 76.0
-offset_right = 316.0
+offset_top = 80.0
+offset_right = 216.0
 offset_bottom = 104.0
+theme_override_constants/separation = 10
+
+[node name="Text" type="Label" parent="HUD/HPRow"]
+layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.55, 0.55, 1)
-theme_override_font_sizes/font_size = 22
-text = "HP  3/3"
+theme_override_font_sizes/font_size = 20
+text = "HP"
+
+[node name="Cells" type="HBoxContainer" parent="HUD/HPRow"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="C1" type="ColorRect" parent="HUD/HPRow/Cells"]
+custom_minimum_size = Vector2(26, 14)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(1, 0.35, 0.4, 1)
+
+[node name="C2" type="ColorRect" parent="HUD/HPRow/Cells"]
+custom_minimum_size = Vector2(26, 14)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(1, 0.35, 0.4, 1)
+
+[node name="C3" type="ColorRect" parent="HUD/HPRow/Cells"]
+custom_minimum_size = Vector2(26, 14)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(1, 0.35, 0.4, 1)
+
+[node name="TimeLabel" type="Label" parent="HUD"]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -100.0
+offset_top = 8.0
+offset_right = 100.0
+offset_bottom = 46.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 30
+text = "00:00"
+horizontal_alignment = 1
+
+[node name="PowerPanel" type="VBoxContainer" parent="HUD"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -66.0
+offset_right = 220.0
+offset_bottom = -12.0
+grow_vertical = 0
+theme_override_constants/separation = 6
+
+[node name="ShotRow" type="HBoxContainer" parent="HUD/PowerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Text" type="Label" parent="HUD/PowerPanel/ShotRow"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 1, 0.65, 1)
+theme_override_font_sizes/font_size = 18
+text = "SHOT"
+
+[node name="Cells" type="HBoxContainer" parent="HUD/PowerPanel/ShotRow"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="C1" type="ColorRect" parent="HUD/PowerPanel/ShotRow/Cells"]
+custom_minimum_size = Vector2(26, 12)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(1, 1, 1, 0.15)
+
+[node name="C2" type="ColorRect" parent="HUD/PowerPanel/ShotRow/Cells"]
+custom_minimum_size = Vector2(26, 12)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(1, 1, 1, 0.15)
+
+[node name="C3" type="ColorRect" parent="HUD/PowerPanel/ShotRow/Cells"]
+custom_minimum_size = Vector2(26, 12)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(1, 1, 1, 0.15)
+
+[node name="RateRow" type="HBoxContainer" parent="HUD/PowerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Text" type="Label" parent="HUD/PowerPanel/RateRow"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.8, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "RATE"
+
+[node name="Cells" type="HBoxContainer" parent="HUD/PowerPanel/RateRow"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="C1" type="ColorRect" parent="HUD/PowerPanel/RateRow/Cells"]
+custom_minimum_size = Vector2(26, 12)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(1, 1, 1, 0.15)
+
+[node name="C2" type="ColorRect" parent="HUD/PowerPanel/RateRow/Cells"]
+custom_minimum_size = Vector2(26, 12)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(1, 1, 1, 0.15)
+
+[node name="C3" type="ColorRect" parent="HUD/PowerPanel/RateRow/Cells"]
+custom_minimum_size = Vector2(26, 12)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(1, 1, 1, 0.15)
 
 [node name="MuteLabel" type="Label" parent="HUD"]
 visible = false
@@ -162,6 +365,11 @@ volume_db = -2.0
 [node name="Restart" type="AudioStreamPlayer" parent="Audio"]
 stream = ExtResource("9_restart")
 volume_db = -4.0
+
+[node name="PowerUp" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("11_powerup")
+volume_db = -6.0
+max_polyphony = 2
 
 [node name="BGM" type="AudioStreamPlayer" parent="Audio"]
 stream = ExtResource("10_bgm")

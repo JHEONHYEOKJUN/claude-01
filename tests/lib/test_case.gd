@@ -83,9 +83,13 @@ func state_signature(main: Node) -> String:
 	parts.append("kills=%d" % main.kills)
 	parts.append("over=%s" % str(main.game_over))
 	parts.append("hp=%d" % main.player.hp)
+	parts.append("lv=%d,%d" % [main.player.shot_level, main.player.rate_level])
+	parts.append("pickups=%d" % main.pickups)
 	parts.append("player=%.1f,%.1f" % [main.player.position.x, main.player.position.y])
 	for e in main.enemies.get_children():
 		parts.append("%s:%.1f,%.1f,%d" % [e.kind, e.position.x, e.position.y, e.hp])
 	for b in main.enemy_bullets.get_children():
 		parts.append("eb:%.1f,%.1f" % [b.position.x, b.position.y])
+	for p in main.powerups.get_children():
+		parts.append("pu:%s:%.1f,%.1f" % [p.kind, p.position.x, p.position.y])
 	return "|".join(parts)

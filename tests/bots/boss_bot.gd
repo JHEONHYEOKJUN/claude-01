@@ -11,7 +11,7 @@ const ENCOUNTERS := [
 	{"name": "shooter_survival", "scene": "res://main.tscn", "goal_seconds": 60.0, "seeds": [11, 22, 33]},
 ]
 const LOG_PATH := "res://tests/results/bot_log.csv"
-const LOG_HEADER := "date,encounter,seed,result,time_s,hp_lost,max_hp,kills"
+const LOG_HEADER := "date,encounter,seed,result,time_s,hp_lost,max_hp,kills,pickups,shot_lv,rate_lv"
 const PLAYER_RADIUS := 14.0
 const LOOK_TIMES := [0.08, 0.16, 0.25, 0.35, 0.5]
 const DIRS := [
@@ -26,11 +26,13 @@ func _run() -> void:
 	for enc in ENCOUNTERS:
 		for seed_value in enc.seeds:
 			var r := await _fight(enc, seed_value)
-			rows.append("%s,%s,%d,%s,%.2f,%d,%d,%d" % [
+			rows.append("%s,%s,%d,%s,%.2f,%d,%d,%d,%d,%d,%d" % [
 				Time.get_datetime_string_from_system(), enc.name, seed_value,
-				"cleared" if r.cleared else "failed", r.time, r.hp_lost, r.max_hp, r.kills])
-			print("BOT %s seed=%d -> %s  시간 %.2fs  잃은 체력 %d/%d  처치 %d" % [
-				enc.name, seed_value, "클리어" if r.cleared else "실패", r.time, r.hp_lost, r.max_hp, r.kills])
+				"cleared" if r.cleared else "failed", r.time, r.hp_lost, r.max_hp, r.kills,
+				r.pickups, r.shot_lv, r.rate_lv])
+			print("BOT %s seed=%d -> %s  시간 %.2fs  잃은 체력 %d/%d  처치 %d  아이템 %d  끝 단계 SHOT %d RATE %d" % [
+				enc.name, seed_value, "클리어" if r.cleared else "실패", r.time, r.hp_lost, r.max_hp, r.kills,
+				r.pickups, r.shot_lv, r.rate_lv])
 			if not r.cleared:
 				cleared_all = false
 	_append_log(rows)
@@ -53,7 +55,8 @@ func _fight(enc: Dictionary, seed_value: int) -> Dictionary:
 	var result := {
 		"cleared": not main.game_over, "time": main.elapsed,
 		"hp_lost": main.player.max_hp - maxi(main.player.hp, 0), "max_hp": main.player.max_hp,
-		"kills": main.kills,
+		"kills": main.kills, "pickups": main.pickups,
+		"shot_lv": main.player.shot_level, "rate_lv": main.player.rate_level,
 	}
 	InputSetup.release_all()
 	main.queue_free()
@@ -62,7 +65,7 @@ func _fight(enc: Dictionary, seed_value: int) -> Dictionary:
 
 
 ## 9방향(정지 포함)마다 앞으로 0.5초 동안 부딪힐 위험을 계산하고, 가장 안전한 쪽으로 간다.
-## 위험이 비슷하면 가장 가까운 적 아래(쏘기 좋은 자리)로 간다.
+## 위험이 비슷하면 아이템 쪽으로, 없으면 가장 가까운 적 아래(쏘기 좋은 자리)로 간다.
 func _steer(main: Node) -> void:
 	var p: Vector2 = main.player.position
 	var spd: float = main.player.speed
@@ -80,6 +83,14 @@ func _steer(main: Node) -> void:
 			lowest = e.position.y
 			aim_x = e.position.x
 	var home_y := view.y - 90.0
+	# 화면 아래쪽 절반에 있는 가장 가까운 아이템을 목표로 삼는다(보이는 정보만 씀).
+	var item_pos := Vector2.INF
+	for it in main.powerups.get_children():
+		if it.position.y > view.y * 0.4 and (item_pos == Vector2.INF or p.distance_to(it.position) < p.distance_to(item_pos)):
+			item_pos = it.position
+	if item_pos != Vector2.INF:
+		aim_x = item_pos.x
+		home_y = clampf(item_pos.y + 40.0, view.y * 0.5, view.y - half.y)
 
 	var best_dir := Vector2.ZERO
 	var best_cost := INF
@@ -116,6 +127,12 @@ func _steer(main: Node) -> void:
 func _append_log(rows: Array[String]) -> void:
 	var path := ProjectSettings.globalize_path(LOG_PATH)
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	# 기록 형식(첫 줄)이 바뀌었으면 옛 파일은 이름을 바꿔 보관하고 새로 시작한다.
+	if FileAccess.file_exists(path):
+		var old_header := FileAccess.get_file_as_string(path).get_slice("\n", 0).strip_edges()
+		if old_header != LOG_HEADER:
+			var stamp := Time.get_datetime_string_from_system().replace(":", "").replace("-", "")
+			DirAccess.rename_absolute(path, path.get_basename() + "_until_%s.csv" % stamp)
 	var is_new := not FileAccess.file_exists(path)
 	var f := FileAccess.open(path, FileAccess.READ_WRITE if not is_new else FileAccess.WRITE)
 	if f == null:

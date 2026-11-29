@@ -46,12 +46,15 @@
 - 주요 파일:
   - `main.tscn` / `main.gd`: 진행(적 생성, 점수, 체력 표시, 게임 오버). `fixed_seed`를 0이 아닌 값으로 주면 결과가 재현된다.
   - `player.gd`: 상하좌우 이동, 발사, 체력 3칸과 무적 시간.
-  - `enemy.gd` + `enemy_a/b/c.tscn`: 적 3종(직선형, 조준형, 포대형). 종류별 수치는 각 씬의 인스펙터에 있다.
+  - `enemy.gd` + `enemy_a/b/c.tscn`: 적 3종(직선형, 조준형, 포대형). 쏘는 방식(pattern)과 움직임(move: 직선, S자, 옆 등장, 돌진, 편대 곡선)이 따로 있다. 종류별 수치는 각 씬의 인스펙터에, 어떤 움직임이 언제부터 나오는지는 `main.gd`의 `MOVES`에 있다.
+  - 편대 경로: `main.tscn`의 `FormationPaths` 아래 Path2D 곡선(에디터에서 점을 끌어 바꿀 수 있다).
+  - `powerup.*`: 파워업 W(탄 갈래)·R(연사)·H(회복)·S(보호막). 드롭 확률·비율은 `main.gd`의 `DROP_CHANCE`·`DROP_WEIGHT`, 단계별 수치는 `player.gd`의 `SHOT_PATTERNS`·`RATE_INTERVALS`.
+  - 배경: `main.tscn`의 `Starfield` 아래 CPUParticles2D 3겹.
   - `player_bullet.*`, `enemy_bullet.*`: 총알.
   - `input_setup.gd`: 입력 동작(move_left/right/up/down, fire, mute) 등록. 게임과 봇이 같이 쓴다.
   - `audio/*.wav` + `main.tscn`의 `Audio` 노드: 효과음 6종과 배경음악. 볼륨은 각 AudioStreamPlayer의 `volume_db`로 조절한다. 재생 기록은 `main.sound_log`에 남는다(테스트용).
-  - 충돌 레이어: 1 플레이어, 2 적, 3 내 총알, 4 적 총알.
-- 전투 코드 = `main.*`, `player.*`, `enemy*`, `player_bullet.*`, `enemy_bullet.*`, `input_setup.gd`.
+  - 충돌 레이어: 1 플레이어, 2 적, 3 내 총알, 4 적 총알, 5 파워업.
+- 전투 코드 = `main.*`, `player.*`, `enemy*`, `player_bullet.*`, `enemy_bullet.*`, `powerup.*`, `input_setup.gd`.
 
 ## 3. 검사
 
@@ -100,3 +103,5 @@
 - Codex 픽셀 도안은 "절반 도안 + 좌우 대칭" 방식에서 계속 절반 안에 그림 전체를 그린다(우주선 2회, 적 A 1회). 보고서의 "통과"와 본문 내용이 서로 다를 때도 있다.
 - 헤드리스(더미 오디오)에서는 재생했던 소리가 종료 시 `resources still in use at exit`로 남는다(창 모드에서는 안 남음). `run.ps1`은 `--verbose`로 다시 돌려 남은 자원이 전부 `res://audio/`일 때만 경고로 낮춘다. 소리가 실제로 나오는지는 창 모드에서 `AudioServer.get_bus_peak_volume_left_db`로 잰다.
 - 실험하려고 넣은 설정(테스트 시작 시 음소거)이 다른 테스트를 깨뜨렸다. 실험이 실패하면 넣은 설정을 바로 되돌린다.
+- 충돌 콜백(area_entered) 안에서 Area2D를 `add_child`하면 "flushing queries" 오류가 난다. 충돌 중에 생길 수 있는 노드(아이템 등)는 `add_child.call_deferred`로 추가한다. `take_hit()`을 직접 부르는 테스트로는 못 잡고, 실제 총알로 잡는 봇·테스트에서 드러났다. 실제 입력·충돌 경로로도 테스트한다.
+- 같은 문제를 고칠 때는 비슷한 다른 곳도 같이 고친다(오디오 종료 경고를 run.ps1만 고치고 run_bench.ps1은 빼먹어서 "회귀 실패"로 잘못 기록됐었다).
